@@ -67,7 +67,8 @@ UTILITY = re.compile(r"\b(?:imprint|impressum|legal|privacy|datenschutz\w*|cooki
                      r"mentions|confidentialité|conditions|privacidad|aviso|sign[- ]?(?:in|up)|register|log[- ]?in)\b", re.I)
 IDENTITY = re.compile(r"\b(?:about|team|company|who-we-are|über|ueber|uber|unternehmen|firma|impressum|imprint|contact|kontakt|"
                       r"propos|nosotros|contacto|chi-siamo)\b", re.I)
-PRICE = re.compile(r"(?:[€$£]\s?\d|\d(?:[.,]\d{2})?\s?(?:€|EUR\b|USD\b|GBP\b|CHF\b))")
+COINS = r"EUR|USD|GBP|CHF|AUD|CAD|NZD|SGD|HKD|IDR|INR|JPY|CNY|KRW|THB|MYR|PHP|VND|AED|SAR|ILS|ZAR|BRL|MXN|PLN|CZK|HUF|RON|SEK|NOK|DKK|TRY"
+PRICE = re.compile(rf"(?:(?:[€$£¥₹₩₺₫₱฿₪]|\b(?:Rp|kr|Fr|zł|Kč|Ft|{COINS})\.?)\s?\d|\d(?:[.,]\d{{2}})?\s?(?:[€¥₹₩₺₫₱฿₪]|(?:zł|Kč|Ft|kr|{COINS})\b))")
 BUY = re.compile(r"\b(?:add to (?:cart|basket|bag)|buy now|in den warenkorb|jetzt kaufen|ajouter au panier|añadir al carrito)\b", re.I)
 WORD = re.compile(r"[^\W_]+(?:[-'’][^\W_]+)*")
 # Lists of other pages. Their text repeats on purpose, and nobody signs them.
@@ -109,9 +110,61 @@ RULES = {
     "PRICE_NOT_VISIBLE": (6, "Google", "Show the same price in the delivered HTML and fill page and markup from one source.", "The price in the markup can be found in the page source as text."),
     "CONTACT_LINK": (6, "Practice", "Make the link use the number or address that is shown.", "A tap opens exactly what the page shows."),
     "PRICE_TEASER": (6, "Practice", "State the price of the linked page. Fill card and page from one source.", "Card and page show the same price."),
+    "SOFT_404": (1, "Google", "Send status 404 or 410 for a page that does not exist, or put the promised content there and remove dead links to it.", "The address answers 404, or shows real content."),
+    "MISSING_PAGE_200": (1, "Google", "Let the server answer unknown addresses with 404. Otherwise every typing error becomes a page.", "An invented address answers 404."),
+    "EMPTY_LISTING": (1, "Google", "Fill the list, or set the page to noindex or 404 until it has entries.", "The page lists something, or is no longer indexable."),
+    "ROBOTS_EXPIRED": (1, "Google", "Remove the expired unavailable_after rule if the page should be found.", "No robots rule names a past date."),
+    "PAGE_NOFOLLOW": (1, "Google", "Remove nofollow from the robots rule, so that links from this page count.", "The robots rule has no nofollow."),
+    "ROBOTS_ASSETS": (1, "Google", "Allow the files Google needs to see the page as visitors do.", "URL Inspection shows the page with its styles and images."),
+    "ROBOTS_PAGE": (1, "Google", "Decide whether Google should read the page. If so, remove the rule. If not, noindex excludes it, robots.txt does not.", "The page is readable, or no longer linked."),
+    "CANONICAL_TARGET": (1, "Google", "Point the canonical at the final, indexable address with the same content. Usually that is the page itself.", "The canonical address answers 200 and names itself."),
+    "PAGING_CANONICAL": (1, "Google", "Let every page of a list name itself as canonical. Page 2 is no copy of page 1.", "Page 2 names its own address."),
+    "HEADER_CANONICAL": (1, "Google", "Keep one canonical, either in the HTML or in the Link header.", "Both sources name the same address, or only one exists."),
+    "REDIRECT_CHAIN": (1, "Google", "Redirect the first address straight to the last one and update the links.", "One redirect at most."),
+    "TEMPORARY_REDIRECT": (1, "Google", "Use 301 or 308 if the move is meant to last, and link straight to the target.", "The old address answers 301 or 308."),
+    "REDIRECT_TO_HOME": (1, "Google", "Redirect to the closest matching page. If none exists, answer 404. Google may treat a redirect to the home page as a soft 404.", "The old address leads to matching content or answers 404."),
+    "SITEMAP_REDIRECT": (1, "Google", "List the final address.", "Every listed address answers 200 itself."),
+    "SITEMAP_DATE": (1, "Google", "Write the real date of the last important change, or leave lastmod out. Google ignores dates it cannot trust.", "No date lies in the future."),
+    "SITEMAP_GAP": (1, "Google", "Add the page to the sitemap, or decide that it should not be indexed.", "The sitemap lists every page that should be found."),
+    "CONTENT_BY_SCRIPT": (1, "Google", "Deliver this text in the HTML. Google renders later and not always, many other readers never do.", "The text is in the page source."),
+    "CONTENT_IN_FRAME": (1, "Google", "Put the content into the page itself. Google may assign the text of a frame to the framed address.", "The text is in the page source."),
+    "HREFLANG_TARGET": (2, "Google", "Name the final, indexable address of the same content in the other language.", "Every named address answers 200, names itself as canonical and links back."),
+    "LANGUAGE_WRONG": (2, "Google", "Correct the lang attribute or hreflang, or translate the text.", "Declared language and text agree."),
+    "DESCRIPTION_OTHER_PAGE": (2, "Google", "Write a description of this page. This one was copied from another.", "The description names what the page offers."),
+    "SAME_QUESTION": (2, "Google", "Read both pages. If they answer the same question, merge them and redirect the weaker address. If not, let the titles say what differs.", "Each page answers its own question."),
+    "TITLE_REPEATS": (2, "Google", "Remove the repetition from the title.", "Every part of the title says something new."),
+    "TITLE_CUT": (2, "Practice", "Put what matters first. Google sets no limit, but cuts long titles to fit the screen.", "The first 60 characters say what the page offers."),
+    "STALE_YEAR": (2, "Google", "Bring the content up to date and then the year, or drop the year. Changing only the year is no update.", "Title, heading and content belong to the same year."),
+    "CLICK_ONLY": (3, "Google", "Use <a href> for the link. Google does not press buttons.", "The page source has a link with this address."),
+    "LINK_WRONG_PAGE": (3, "Practice", "Let the link lead to the page it names.", "Link text and target agree."),
+    "TRACKED_LINK": (3, "Google", "Remove tracking and session parameters from internal links. They create copies of the same page.", "Internal links use the clean address."),
+    "INSECURE_LINK": (3, "Google", "Link to the https address.", "No internal link starts with http:."),
+    "SHORT_FOR_TYPE": (4, "Google", "Check whether the page answers its question. Add what is missing, or merge it.", "A visitor needs no second search."),
+    "COPIED_TEXT": (4, "Google", "Write text that only fits this page, or let one page own it.", "The paragraph stands on one page."),
+    "PLACEHOLDER_TEXT": (4, "Practice", "Replace the placeholder with real content.", "No placeholder is left."),
+    "WORD_REPEATED": (4, "Google", "Write for the reader and drop the repetition. Keyword stuffing breaks Google's spam policy.", "The text reads naturally aloud."),
+    "FACT_CONFLICT": (4, "Practice", "Ask the owner which value is right and correct the others.", "The same fact has one value on the whole site."),
+    "IMAGE_NO_SRC": (5, "Google", "Put the address into src and use loading=lazy. Google reads src and srcset, not script attributes.", "Every image has a src in the page source."),
+    "IMAGE_HEAVY": (5, "Google", "Resize the image to the size shown, save it as WebP or AVIF and offer smaller versions with srcset.", "The file is far smaller at the same visible quality."),
+    "FILE_MISSING": (5, "Google", "Restore the file or remove the reference.", "The file answers 200."),
+    "MIXED_CONTENT": (5, "Google", "Load the file over https. Browsers block or warn otherwise.", "The browser console shows no mixed content."),
+    "ALT_FILENAME": (5, "Google", "Describe what the picture shows. A file name says nothing.", "The alt text makes sense without the picture."),
+    "STAGING_ADDRESS": (6, "Practice", "Replace the address of the test system with the public one.", "No page names the test system."),
+    "MARKUP_CONFLICT": (6, "Google", "Correct the wrong side and fill page and markup from one source. Google may ignore or penalise markup that contradicts the page.", "Markup and visible text say the same."),
+    "MARKUP_UNSEEN": (6, "Google", "Show the content on the page or remove it from the markup.", "Every marked-up value is visible."),
+    "MARKUP_LINK": (6, "Google", "Name the address of this page.", "Every address in the markup answers 200 and belongs to the page."),
+    "EVENT_PAST": (6, "Google", "Remove past events from the markup, or add the next date.", "Every marked-up event lies ahead."),
     "SCHEMA_CANDIDATE": (6, "Google", "Add the markup only if every value is visible on the page. Check the required fields first.", "Validate with the Rich Results Test."),
 }
-STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed", 6: "Trust and appearance"}
+STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed and files", 6: "Trust and appearance"}
+# What keeps a page out of Google or misleads a buyer comes first, whatever its stage. Everything not named here is “medium”.
+URGENT = {"HTTP_NOINDEX", "NOINDEX_PRESENT", "ROBOTS_ROOT_BLOCKED", "SNIPPET_BLOCKED", "CANONICAL_TARGET", "CANONICAL_OTHER_ORIGIN", "SOFT_404", "MISSING_PAGE_200", "ROBOTS_EXPIRED",
+          "ROBOTS_ASSETS", "ROBOTS_PAGE", "CONTENT_BY_SCRIPT", "EMPTY_INITIAL_HTML", "BROKEN_LINK", "PAGE_ERROR", "PRICE_NOT_VISIBLE", "MARKUP_CONFLICT", "INVALID_JSONLD", "STAGING_ADDRESS",
+          "PAGE_NOFOLLOW", "CANONICAL_NOINDEX", "FACT_CONFLICT", "CLICK_ONLY", "NO_LINK_PATH", "SITEMAP_NOINDEX", "SITEMAP_ROBOTS", "HREFLANG_TARGET", "PLACEHOLDER_TEXT"}
+SMALL = {"SCHEMA_CANDIDATE", "MISSING_DESCRIPTION", "TITLE_CUT", "NO_AUTHOR", "NOT_COMPRESSED", "IMAGE_NO_SIZE", "NO_CONTEXT_LINK", "NO_NEXT_STEP", "NO_FACTS", "SLOW_START", "EMPTY_PROMISES", "WEAK_ANCHOR", "DEEP_PAGE",
+         "ALT_FILENAME", "SITEMAP_GAP", "BLOCKING_SCRIPTS", "SHORT_FOR_TYPE", "MISSING_CANONICAL", "MULTIPLE_H1", "MISSING_LANG", "EMPTY_A_HREF", "EMPTY_BUTTON", "UNSUPPORTED_CRAWL_DELAY", "NO_ROBOTS_TXT", "NO_SITEMAP_DIRECTIVE"}
+# Repeated in the review under a better name, or a note about the build only.
+SAID_ELSEWHERE = {"NO_INCOMING_LINK", "UNCRAWLABLE_LINK", "NO_ROBOTS_TXT", "NO_SITEMAP_DIRECTIVE", "SITEMAP_INDEX", "INTENT_UNMATCHED", "SUBPATH_BUILD", "RELATIVE_CANONICAL"}
 # Findings of the technical audit that keep pages out or send Google conflicting signals.
 AUDIT_FIRST = {"NOINDEX_PRESENT", "SNIPPET_BLOCKED", "ROBOTS_ROOT_BLOCKED", "SITEMAP_NOINDEX", "SITEMAP_ROBOTS", "SITEMAP_CANONICAL",
                "CANONICAL_NOINDEX", "CANONICAL_SHARED", "CANONICAL_OTHER_ORIGIN", "CANONICAL_IN_BODY", "INVALID_CANONICAL",
@@ -369,21 +422,24 @@ def clean_urls(pages):
 def load_site(target, base, most=5000):
     """Return pages keyed by address, a resolver for links and facts about the copy."""
     log = target / "crawl.json"
-    sources, facts, redirects, errors, permanent = [], dict(kind="build", complete=True), {}, {}, set()
+    sources, facts, redirects, errors, permanent, answers = [], dict(kind="build", complete=True), {}, {}, set(), {}
     if log.is_file():
         crawl = json.loads(log.read_text(encoding="utf-8"))
         base = crawl["base_url"]
         facts = dict(kind="crawl", complete=crawl["complete"], checked=crawl["checked"], robots=crawl["robots"],
                      known_but_not_fetched=crawl["known_but_not_fetched"], stopped=crawl["stopped"],
-                     sitemap=set(crawl["sitemap_urls"]), problems=crawl["problems"], skipped=crawl["skipped"])
+                     sitemap=set(crawl["sitemap_urls"]), problems=crawl["problems"], skipped=crawl["skipped"],
+                     **{key: crawl[key] for key in ("sitemap_dates", "blocked", "missing_page_status", "files") if key in crawl})
         for entry in crawl["pages"] if crawl.get("server") else ():
             entry.get("headers", {}).setdefault("content-encoding", "not known, copied from a test server")
         for hop in crawl["start_redirects"]:
             redirects[hop["url"]] = hop["to"]
+            answers[hop["url"]] = hop["status"]
             permanent |= {hop["url"]} if hop["status"] in {301, 308} else set()
         for entry in crawl["pages"]:
             if entry.get("to"):
                 redirects[entry["url"]] = entry["to"]
+                answers[entry["url"]] = entry["status"]
                 permanent |= {entry["url"]} if entry["status"] in {301, 308} else set()
             elif entry["status"] >= 400:
                 errors[entry["url"]] = entry["status"]
@@ -418,7 +474,7 @@ def load_site(target, base, most=5000):
         header_noindex = bool(re.search(r"(?:^|,)\s*(?:googlebot\s*:\s*)?(?:noindex|none)\b", header))
         tokens = {t.strip() for value in parser.robots for t in value.split(",")}
         meta_noindex = bool(tokens & {"noindex", "none"})
-        page = dict(url=url, file=path.name, parser=parser, title=parser.title, entry=entry,
+        page = dict(url=url, file=path.name, path=path, parser=parser, title=parser.title, entry=entry,
                     h1=next((b["text"] for b in parser.blocks if b["tag"] == "h1"), ""),
                     bytes=entry.get("bytes") or path.stat().st_size, header_noindex=header_noindex,
                     public=not (meta_noindex or header_noindex))
@@ -474,7 +530,8 @@ def load_site(target, base, most=5000):
         versions = {code: resolve(page["url"], page["parser"].base, href)[1] for code, href in page["parser"].hreflang}
         page["versions"] = set(versions.values()) - {None, page["url"]}
         page["language"] = next((code for code, found in versions.items() if found == page["url"] and code != "x-default"), None)
-    facts.update(base=base, home=home if home in pages else None, errors=errors, audit_target=audit_target)
+    facts.update(base=base, home=home if home in pages else None, errors=errors, audit_target=audit_target,
+                 redirects=redirects, redirect_status=answers)
     return pages, resolve, facts
 
 
@@ -908,13 +965,14 @@ def review(target, base, gsc=None, limit=12):
     public = {u for u, p in pages.items() if p["public"]}
     for url, page in pages.items():
         if page["header_noindex"]:
-            note("HTTP_NOINDEX", url, f"x-robots-tag: {page['entry']['headers']['x-robots-tag'][:80]}")
+            note("HTTP_NOINDEX", url, f"x-robots-tag: {page['entry']['headers']['x-robots-tag'][:80]}" + (", although the sitemap lists it" if url in facts.get("sitemap", ()) else ""))
     for address, status in facts["errors"].items():
         sources = [u for u, p in pages.items() for link in p["out"] if link["address"] == address]
         if sources:
-            note("BROKEN_LINK", sources[0], f"→ {address} answers {status}" + (f", linked from {len(set(sources))} pages" if len(set(sources)) > 1 else ""))
+            note("BROKEN_LINK", sources[0], f"→ {address} answers {status}" + (f", linked from {len(set(sources))} pages" if len(set(sources)) > 1 else "")
+                 + (", listed in the sitemap" if address in facts.get("sitemap", ()) else ""))
         else:
-            note("PAGE_ERROR", address, f"answers {status}")
+            note("PAGE_ERROR", address, f"answers {status}" + (", listed in the sitemap" if address in facts.get("sitemap", ()) else ""))
     if facts.get("robots", {}).get("html_instead"):
         note("ROBOTS_IS_HTML", facts["base"] + "robots.txt", "returns an HTML page")
     shared = [u for u, p in pages.items() if p["shared_h1"]]
@@ -972,6 +1030,8 @@ def review(target, base, gsc=None, limit=12):
             check_page(page, home, note)
     teaser_prices({u: pages[u] for u in public if u in pages}, note)
     contact_links(pages, note)
+    import site_checks  # It uses claim_check.py, which itself reads pages with this module.
+    site_checks.run(pages, resolve, facts, incoming, alike, dict(terms=terms, translated=translated, utility=UTILITY, archive=ARCHIVE), note)
 
     def works(page, link):
         address, target, _ = resolve(page["url"], page["parser"].base, link["href"])
@@ -984,7 +1044,7 @@ def review(target, base, gsc=None, limit=12):
     plan = []
     grouped, sizes, by_file = defaultdict(list), Counter(), {p["local"]: u for u, p in pages.items() if p["local"]}
     for f in audit:
-        if f["code"] in AUDIT_FIRST | AUDIT_TOPIC:
+        if f["code"] not in SAID_ELSEWHERE and f["severity"] != "SKIP":
             names = f["file"].split(", ") if f["code"].startswith(("DUPLICATE_", "CANONICAL_SHARED")) else [f["file"]]
             names = [name for name in names if name not in facts["fallback"]]
             grouped[f["code"]] += [(by_file.get(name, name), f["message"][:200]) for name in names]
@@ -994,17 +1054,20 @@ def review(target, base, gsc=None, limit=12):
         # A deliberate noindex is normal, so ask before calling it a defect.
         if not items:
             continue
-        plan.append(dict(stage=1 if code in AUDIT_FIRST else 2, code=code, pages=sizes[code] or len({u for u, _ in items}), evidence="Google",
-                         action=AUDIT_ACTIONS[code], retest="Repeat the audit.",
-                         examples=[dict(page=u, detail=d) for u, d in items[:3]], where=[u for u, _ in items]))
+        plan.append(dict(stage=1 if code in AUDIT_FIRST else 2 if code in AUDIT_TOPIC else 6, code=code, pages=sizes[code] or len({u for u, _ in items}), evidence="Google",
+                         action=AUDIT_ACTIONS.get(code, "Read the note and correct the element it names."), retest="Repeat the audit.",
+                         examples=[dict(page=u, detail=d) for u, d in items[:8]], where=[u for u, _ in items]))
     for code, items in found.items():
         stage, evidence, action, retest = RULES[code]
         items.sort(key=lambda item: strength.get(item[0], len(strength)))
         plan.append(dict(stage=stage, code=code, pages=len({u for u, _ in items}), evidence=evidence, action=action, retest=retest,
-                         examples=[dict(page=u, detail=d) for u, d in items[:3]], where=[u for u, _ in items]))
+                         examples=[dict(page=u, detail=d) for u, d in items[:8]], where=[u for u, _ in items]))
         if impressions:
             plan[-1]["impressions"] = sum(impressions.get(u, 0) for u in {u for u, _ in items})
-    plan.sort(key=lambda p: (p["stage"], -p.get("impressions", 0), -p["pages"], p["code"]))
+    for item in plan:
+        item["priority"] = "high" if item["code"] in URGENT else "low" if item["code"] in SMALL else "medium"
+    order = {"high": 0, "medium": 1, "low": 2}
+    plan.sort(key=lambda p: (p["stage"], order[p["priority"]], -p.get("impressions", 0), -p["pages"], p["code"]))
     ordered = sorted(pages, key=lambda u: strength[u])
     links = suggest_links(pages, home, context, rank, limit)
     overview = [dict(page=u, title=pages[u]["title"], topic=" ".join(pages[u]["topic"]), words=len(pages[u]["tokens"]),
@@ -1054,19 +1117,28 @@ def show(result):
         print(f"\nCompared with the earlier review: {c['before']} findings before, {c['after']} now")
         for key in ("resolved", "page_removed", "remaining", "new"):
             print(f"  {key.replace('_', ' ')}: " + (", ".join(f"{k} {v}" for k, v in c[key].items()) or "none"))
+    first = [item for item in result["plan"] if item["priority"] == "high"]
+    if first:
+        print("\nLOOK HERE FIRST")
+        for item in first[:12]:
+            print(f"  {item['code']}: {item['examples'][0]['page']}: {item['examples'][0]['detail'][:150]}" + (f" (and {item['pages'] - 1} more)" if item["pages"] > 1 else ""))
     stage = None
     for item in result["plan"]:
         if item["stage"] != stage:
             stage = item["stage"]
             print(f"\n{stage}. {STAGES[stage].upper()}")
         seen = f", {item['impressions']} impressions" if "impressions" in item else ""
-        print(f"  [{item['code']}] {item['pages']} page{'s' if item['pages'] != 1 else ''}{seen}. {item['action']} ({item['evidence']})")
+        print(f"  [{item['code']}] {item['priority']}, {item['pages']} page{'s' if item['pages'] != 1 else ''}{seen}. {item['action']} ({item['evidence']})")
         if item["pages"] >= 5 and scope["folders"]:
             counted = Counter(folder_of(u) for u in set(item["where"]))
             print("      Where: " + ", ".join(f"{place} {n} of {scope['folders'].get(place, n)}" for place, n in counted.most_common(3)))
         same = len({example["detail"] for example in item["examples"]}) == 1  # One mistake in a template needs one example.
-        for example in item["examples"][:1 if same else 3]:
+        shown = item["examples"][:1 if same else 8 if item["priority"] == "high" else 5]
+        for example in shown:
             print(f"      {example['page']}: {example['detail']}")
+        rest = [u for u in dict.fromkeys(item["where"]) if u not in {e["page"] for e in shown}]
+        if rest:
+            print("      Also: " + ", ".join(urlsplit(u).path or u for u in rest[:12]) + (f" and {len(rest) - 12} more, see --json" if len(rest) > 12 else ""))
     if result["link_suggestions"]:
         print("\nLINKS TO ADD, the words are already in the text")
         for s in result["link_suggestions"]:

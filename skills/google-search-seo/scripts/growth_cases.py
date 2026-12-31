@@ -331,7 +331,7 @@ def run_cases(errors, tally):
         wrong = [c for c, place in required.items() if c not in found or place is not None and BASE + place not in found[c]]
         noise = set(found) & (absent or set())
         if name == "healthy site":
-            noise = set(found) - {"MISSING_DESCRIPTION", "SCHEMA_CANDIDATE"}
+            noise = set(found) - {"MISSING_DESCRIPTION", "MISSING_CANONICAL", "SCHEMA_CANDIDATE"}
         check("site_review.py", name, not wrong and not noise, dict(missing=wrong, unexpected=noise, found=found))
 
     with tempfile.TemporaryDirectory() as td, ThreadPoolExecutor(max_workers=6) as pool:

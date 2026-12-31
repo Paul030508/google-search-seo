@@ -33,6 +33,8 @@ Take the first row that fits and read only what it links. Combine rows when the 
 | “Why are we losing clicks?” | [Lost clicks](#lost-clicks) |
 | One new or weak page, title, description, content | [Create or improve a page](references/improve.md), with the [blueprint](references/blueprints.md) for its type |
 | “Is everything in this text true?”, a draft from an AI or an agency to verify | [Nothing invented](references/proof.md) |
+| “Audit my site”, “what is wrong here?”, a list of everything that hurts | [Quick audit](#quick-audit) |
+| Keyword lists, search volumes, “which pages are missing?” | [Search terms](references/grow.md), step 2 |
 | Search Console data without a question, “what should I work on?” | [Opportunities](references/grow.md), step 2 |
 | “Connect my Search Console”, or a task there: inspect, submit a sitemap, add a property | [Connect](references/connect.md) |
 | “Did my change work?”, a fair test of titles or texts | [Did a change work?](references/measurement.md) |
@@ -44,11 +46,19 @@ Take the first row that fits and read only what it links. Combine rows when the 
 | Security warning, spam or manual action | [Safety](references/safety.md), [spam policies](references/ranking.md) |
 | “What does this source really say?”, a table or list to extract from web pages, an AI answer to verify | [Research and extraction](references/research.md) |
 | Steps to carry out in Search Console or on a website that need a browser | [Browser operations](references/browser.md) |
-| Links from other sites, reviews, being known, visibility in AI answers | [Reputation](references/reputation.md) |
+| Links from other sites, a backlink export, reviews, being known, visibility in AI answers | [Reputation](references/reputation.md) |
 | “Is that really proven?” | [Evidence](references/evidence.md) |
 | Backlog, little time, or shop, local and SaaS specifics | [Priorities](references/priorities.md) |
 
 For a small direct request, such as one title or one robots.txt rule, deliver it without an audit. For a broad one, deliver finished changes, not a list of advice. The first money page comes complete.
+
+### Quick audit
+
+1. Copy the site with `site_crawl.py`, or take the build. Say first how many pages you will fetch.
+2. Run `site_review.py` on the copy with `--save`. Open every page under **LOOK HERE FIRST** and confirm it in the source.
+3. Read pages yourself for what no tool sees: a wrong claim, an unanswered question, a promise the next page breaks. All pages up to about 30, otherwise one per template plus the money pages.
+4. Answer with confirmed findings by impact, each with page, evidence and ready fix. Name what you dropped and what you could not check.
+5. Asked for a document? `seo_report.py` writes one. The full procedure is [make the site stronger](references/grow.md).
 
 ### Missing page
 

@@ -28,10 +28,20 @@ python3 scripts/gsc_opportunities.py queries.csv --brand "Miller" --site /path/t
 
 - [site_crawl.py](../scripts/site_crawl.py) copies pages of one host, one request at a time. It obeys robots.txt, waits between requests, sends no forms, skips cart and logout addresses and stops when the server refuses. Tell the user before you start it, how many pages it will fetch and at what pace. Never raise the limit to get around a refusal.
 - [site_review.py](../scripts/site_review.py) includes the [technical audit](local-audit.md) and adds what one page cannot show: click depth, links between pages, pages that compete, texts that differ only by a name, missing facts, slow first images and sentences that should carry a link. `--gsc pages.csv` puts pages people already see first.
+- Its [site checks](../scripts/site_checks.py), tested by [check_cases.py](../scripts/check_cases.py), look for contradictions: a canonical that leads into a redirect, a missing page that answers 200, markup that says “in stock” beside “sold out”, a description copied from another page, two limits for free delivery, a phone number with a slip. Start with **LOOK HERE FIRST**, then read every other line once. High, medium and low say how much harm a true finding does, not how certain it is.
+- **The tools do not see everything.** On a small site also read every page yourself. On a large one read one page of each template, all money pages and every page the review names.
 - **Search Console first.** Look for the tools described in [Connect](connect.md). With them call `opportunities` with the site folder and `inspect_urls` with the same folder. That shows in two steps where people already look and which pages Google leaves out. Not connected? Offer the set-up once, in one sentence, and go on without it.
 - [gsc_opportunities.py](../scripts/gsc_opportunities.py) compares each query with the site's **own** click rates. It names queries close to the top, queries with unusually few clicks, topics, questions and, with both columns in the export, queries served by several pages. The click figures show the site's own averages. They are not a forecast.
 
 Read the first line of the review. **PARTIAL copy** means missing pages prove nothing. If the pages are empty without JavaScript, stop and check [rendering](rendering.md), because the tools read delivered HTML only.
+
+**Search terms.** Keyword Planner, Ahrefs, Semrush, Sistrix and others export CSV files. [keyword_map.py](../scripts/keyword_map.py) merges them into topics and shows for each one the page that answers it, a page that only mentions it, or none:
+
+```sh
+python3 scripts/keyword_map.py planner.csv other-tool.csv --site /path/to/new-folder --exclude jobs
+```
+
+Volumes come from the export or stay empty. A topic marked missing is a question to the owner, not an order to write: do they offer it? Without any export use the words of customers from step 5 and say that demand is unknown.
 
 More than a few hundred pages from templates? Read [large sites](scale.md) first. There one repaired template beats a hundred repaired pages.
 
@@ -113,6 +123,12 @@ python3 scripts/claim_check.py /path/to/changed-build --source /path/to/original
 - `resolved` is work done. `page removed` counts findings that vanished only because a page is gone, so check its redirect. `new` must be empty or explained.
 - Read the money pages once more as a stranger. A page can pass every check and still say nothing.
 - On the day of release call `log_release` with the changed addresses, or note date and addresses. If the sitemap changed, offer to submit it. After six to eight weeks `measure_effect` says whether the changed pages gained more than the others ([measurement](measurement.md)). Without the connection compare equal periods for both groups. Google itself advises waiting a few weeks ([G033 L41–43](sources/G033-seo-starter-guide-the-basics.md)).
+- **Something to hand over.** [seo_report.py](../scripts/seo_report.py) turns a saved review into one HTML page for the owner or a Markdown checklist for a developer. Put the reason and the ready fix for the important findings into `notes.json`, in the reader's language, and list findings you checked and dropped under `skip`. It counts findings and gives no score, because no score of this kind says anything about Google.
+
+```sh
+python3 scripts/seo_report.py after.json report.html --notes notes.json
+```
+
 - Offer to keep it that way: the [guard](guard.md) saves the finished state and stops a release that breaks it.
 - A clean review proves that the defects are gone. It says nothing about rankings.
 

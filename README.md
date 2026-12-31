@@ -137,8 +137,8 @@ It has been tested against an invented Google, [not yet with a real account](doc
 
 | What is checked | Result | Reproduce it |
 | --- | --- | --- |
-| Offline cases for the ten Python tools | 762 of 762 pass | `python3 tools/package.py` |
-| Finding codes triggered by a test | 185 of 185 | same command |
+| Offline cases for the ten Python tools | 868 of 868 pass | `python3 tools/package.py` |
+| Finding codes triggered by a test | 229 of 229 | same command |
 | Examples on this page, output and picture included | pass | `python3 tools/check_examples.py` |
 | Damaged files, 1,000 on every change | no crash | `python3 tools/fuzz.py` |
 | Claim check on real sites | [results](#nothing-invented) | `python3 tools/benchmark_claims.py` |

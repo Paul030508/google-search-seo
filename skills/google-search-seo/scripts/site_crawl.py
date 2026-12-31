@@ -47,17 +47,68 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+# An address inside a click handler. Visitors get there, Google does not.
+CLICK = re.compile(r"""(?:location(?:\.href)?\s*=|location\.(?:assign|replace)\(|window\.open\()\s*['"]([^'"\s]+)['"]""")
+
+
+def markup_addresses(text):
+    """Page and image addresses named in one JSON-LD block."""
+    pages, files = [], []
+    try:
+        pending = [("", json.loads(text))]
+    except (ValueError, RecursionError):
+        return pages, files
+    while pending:
+        key, node = pending.pop()
+        if isinstance(node, dict):
+            pending += [(k if k != "url" or key not in {"image", "logo"} else key, v) for k, v in node.items()]
+        elif isinstance(node, list):
+            pending += [(key, v) for v in node]
+        elif isinstance(node, str) and node.strip() and not re.search(r"\s", node.strip()):
+            if key in {"image", "logo", "contentUrl", "thumbnailUrl"}:
+                files.append(node.strip())
+            elif key in {"url", "item", "mainEntityOfPage"}:
+                pages.append(node.strip())
+    return pages, files
+
+
 class Links(HTMLParser):
+    """Links to follow, addresses a page only mentions, and the files it needs."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.base, self.found = None, []
+        self.base, self.found, self.mentioned, self.files, self.block = None, [], [], [], None
 
     def handle_starttag(self, tag, attrs):
-        values = dict(attrs)
+        values = {k: (v or "").strip() for k, v in attrs}
+        kinds = values.get("rel", "").lower().split()
         if tag == "base" and self.base is None:
             self.base = values.get("href")
         if tag == "a" and values.get("href"):
-            self.found.append(values["href"].strip())
+            self.found.append(values["href"])
+        elif tag == "link" and values.get("href"):
+            if "canonical" in kinds or "alternate" in kinds and values.get("hreflang"):
+                self.mentioned.append(values["href"])
+            elif {"stylesheet", "icon", "preload"} & set(kinds):
+                self.files.append(values["href"])
+        elif tag in {"img", "script", "iframe", "source", "video", "audio"}:
+            self.files += [values[key] for key in ("src", "data-src", "poster") if values.get(key)]
+        elif tag == "meta" and values.get("property", "").lower() == "og:image" and values.get("content"):
+            self.files.append(values["content"])
+        if tag == "script" and values.get("type", "").lower().startswith("application/ld+json"):
+            self.block = []
+        self.mentioned += CLICK.findall(values.get("onclick", ""))
+
+    def handle_data(self, data):
+        if self.block is not None:
+            self.block.append(data)
+
+    def handle_endtag(self, tag):
+        if tag == "script" and self.block is not None:
+            pages, files = markup_addresses("".join(self.block))
+            self.mentioned += pages
+            self.files += files
+            self.block = None
 
 
 def clean(url):
@@ -86,9 +137,9 @@ def public_host(host):
         return True
 
 
-def fetch(opener, url, timeout):
+def fetch(opener, url, timeout, method="GET"):
     """One request without following redirects. Returns status, headers, body and milliseconds."""
-    request = Request(url, headers={"User-Agent": f"{AGENT} (site review requested by its owner)",
+    request = Request(url, method=method, headers={"User-Agent": f"{AGENT} (site review requested by its owner)",
                                     "Accept": "text/html,application/xhtml+xml,application/xml;q=0.8,*/*;q=0.1",
                                     "Accept-Encoding": "gzip"})
     start = time.monotonic()
@@ -155,7 +206,7 @@ def rules_for(text):
 
 
 def sitemap_urls(body):
-    """Return page addresses and child sitemaps. Entity declarations are refused."""
+    """Return (address, last change) per page, and child sitemaps. Entity declarations are refused."""
     text = body.decode("utf-8", "replace")
     if "<!doctype" in text.lower() or "<!entity" in text.lower():
         return [], []
@@ -164,9 +215,15 @@ def sitemap_urls(body):
     except ET.ParseError:
         return [], []
     kind = root.tag.rsplit("}", 1)[-1]
-    found = [node.text.strip() for item in root for node in item
-             if node.tag.rsplit("}", 1)[-1] == "loc" and node.text]
-    return (found, []) if kind == "urlset" else ([], found) if kind == "sitemapindex" else ([], [])
+    found = []
+    for item in root:
+        told = {}
+        for node in item:
+            if node.text:
+                told.setdefault(node.tag.rsplit("}", 1)[-1], node.text.strip())
+        if told.get("loc"):
+            found.append((told["loc"], told.get("lastmod", "")))
+    return (found, []) if kind == "urlset" else ([], [address for address, _ in found]) if kind == "sitemapindex" else ([], [])
 
 
 def local_name(url):
@@ -188,7 +245,7 @@ def swap_origin(url, source, target):
     return urlunsplit((new.scheme, new.netloc, *parts[2:])) if parts.netloc == old.netloc else url
 
 
-def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, public_url=None):
+def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, public_url=None, max_files=40):
     opener = build_opener(NoRedirect)
     start = clean(start)
     problems, pages, redirects = [], [], {}
@@ -254,7 +311,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
     if not allowed(current):
         raise ValueError(f"robots.txt asks crawlers to stay away from {current}. Use the built files instead.")
 
-    in_sitemap, todo, seen_maps = [], deque(listed or [root + "sitemap.xml"]), set()
+    in_sitemap, changed, todo, seen_maps = [], {}, deque(listed or [root + "sitemap.xml"]), set()
     maps_read = 0
     while todo and maps_read < 6 and len(in_sitemap) < 5000:
         address = near(urljoin(root, todo.popleft()))
@@ -275,7 +332,11 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
         found, children = sitemap_urls(body)
         if found and address == root + "sitemap.xml":
             (site / "sitemap.xml").write_bytes(body)
-        in_sitemap += [near(urljoin(address, item)) for item in found if urlsplit(item).scheme in {"http", "https"}]
+        for item, date in found:
+            if urlsplit(item).scheme in {"http", "https"}:
+                in_sitemap.append(near(urljoin(address, item)))
+                if date:
+                    changed[in_sitemap[-1]] = date[:40]
         todo.extend(children)
 
     queue, seen = deque([current]), {current}
@@ -284,6 +345,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
         seen.add(root)
     waiting = deque(url for url in dict.fromkeys(in_sitemap) if urlsplit(url).netloc == home.netloc)
     used, stopped, failures, skipped = set(), None, 0, dict(robots=0, query=0, action=0)
+    mentioned, needed, blocked = deque(), {}, {}
 
     def wanted(url):
         parts = urlsplit(url)
@@ -297,6 +359,8 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
             return False
         if not allowed(url):
             skipped["robots"] += 1
+            if len(blocked) < 500:
+                blocked[url] = True
             return False
         return True
 
@@ -307,9 +371,11 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
         else:
             while waiting and waiting[0] in seen:
                 waiting.popleft()
-            if not waiting:
+            while mentioned and mentioned[0] in seen:
+                mentioned.popleft()
+            if not waiting and not mentioned:
                 break
-            url, via = waiting.popleft(), "sitemap"
+            url, via = (waiting.popleft(), "sitemap") if waiting else (mentioned.popleft(), "mention")
             seen.add(url)
             if not wanted(url):
                 continue
@@ -373,17 +439,58 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
             if target not in seen and wanted(target):
                 seen.add(target)
                 queue.append(target)
+        for kind, hrefs in (("page", parser.mentioned), ("file", parser.files)):
+            for href in hrefs:
+                try:
+                    target = near(urljoin(urljoin(url, parser.base or ""), href))
+                    same = urlsplit(target).scheme in {"http", "https"} and urlsplit(target).netloc == home.netloc
+                except (ValueError, UnicodeError):
+                    continue
+                if same and kind == "page" and target not in seen:
+                    mentioned.append(target)
+                elif same and kind == "file":
+                    needed[target] = needed.get(target, 0) + 1
+
+    # How the server treats an address that cannot exist. Answering 200 here hides every later mistake.
+    probe = root + "seo-review-no-such-page-5d1f/"
+    missing = None
+    if not stopped and allowed(probe):
+        try:
+            missing = polite(probe)[0]
+        except (OSError, ValueError, zlib.error, http.client.HTTPException):
+            pass
+
+    # Images, scripts and styles, the most used first. A HEAD request costs the server almost nothing.
+    files = []
+    for url in sorted(needed, key=lambda u: -needed[u])[:0 if stopped else max_files]:
+        if not allowed(url) or ACTION.search(urlsplit(url).path):
+            continue
+        try:
+            status, headers, body, _ = fetch(opener, url, timeout) if allow_local and not delay else (
+                time.sleep(delay), fetch(opener, url, timeout, "HEAD"))[1]
+        except (OSError, URLError, ValueError, zlib.error, http.client.HTTPException) as error:
+            problems.append(dict(url=url, problem=str(error)[:200]))
+            continue
+        if status in {403, 405, 429, 501}:
+            if status == 429:
+                break
+            continue  # The server refuses this kind of request. That says nothing about the file.
+        size = headers.get("content-length", "")
+        files.append(dict(url=url, status=status, bytes=len(body) or (int(size) if size.isdigit() else None),
+                          type=headers.get("content-type", "")[:80]))
 
     unfinished = len(queue) + sum(url not in seen for url in waiting)
     result = dict(start=start, base_url=root, home=current, checked=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                   agent=AGENT, delay_seconds=delay, complete=not unfinished and not stopped,
                   known_but_not_fetched=unfinished, stopped=stopped, robots=robots, start_redirects=chain,
-                  skipped=skipped, sitemap_urls=in_sitemap, pages=pages, problems=problems)
+                  skipped=skipped, sitemap_urls=in_sitemap, sitemap_dates=changed, blocked=list(blocked), missing_page_status=missing,
+                  pages=pages, files=files, files_not_checked=max(0, len(needed) - len(files)), problems=problems)
     if public_root:
         def far(url):
             return swap_origin(url, root, public_root)
-        result.update(server=root, base_url=public_root, home=far(current), sitemap_urls=[far(u) for u in in_sitemap])
-        for entry in pages + chain + problems:
+        result.update(server=root, base_url=public_root, home=far(current), sitemap_urls=[far(u) for u in in_sitemap],
+                      sitemap_dates={far(u): d for u, d in changed.items()}, blocked=[far(u) for u in blocked])
+        for entry in pages + chain + problems + files:
             entry.update({key: far(entry[key]) for key in ("url", "to") if key in entry})
     (out / "crawl.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     return result
@@ -398,6 +505,7 @@ def main():
     cli.add_argument("--max-pages", type=int, default=40, help="1 to 500, default 40. Up to 5000 on your own test server")
     cli.add_argument("--delay", type=float, help="Seconds between requests, default 1, at least 0.5. robots.txt can raise it. No pause on your own test server")
     cli.add_argument("--timeout", type=float, default=20)
+    cli.add_argument("--max-files", type=int, help="Images, scripts and styles to check for errors and size, default 40, on your own test server 3000")
     cli.add_argument("--with-queries", action="store_true", help="Also follow addresses with a ? query")
     cli.add_argument("--allow-local", action="store_true", help="Permit your own test server on a private address")
     cli.add_argument("--public-url", help="Address where these pages are published. Results then name it instead of the test server")
@@ -418,7 +526,8 @@ def main():
         cli.error(f"{args.out} already exists. Choose a new folder.")
     try:
         result = crawl(args.url, args.out, args.max_pages, max(args.delay, 0), args.timeout,
-                       args.with_queries, args.allow_local, args.public_url)
+                       args.with_queries, args.allow_local, args.public_url,
+                       (3000 if own else 40) if args.max_files is None else max(0, args.max_files))
     except (OSError, ValueError, zlib.error, http.client.HTTPException) as error:
         print(f"Crawl not completed: {error}", file=sys.stderr)
         return 2

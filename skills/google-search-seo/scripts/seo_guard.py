@@ -254,6 +254,7 @@ def listed_pages(root, base, robots_text):
             continue
         seen.add(name)
         pages, children = sitemap_urls(path.read_bytes())
+        pages = [address for address, _ in pages]
         found |= {relative(p, base) for p in pages}
         pending.extend(urlsplit(c).path[len(home.path):] for c in children if urlsplit(c).path.startswith(home.path))
     return found, bool(seen)

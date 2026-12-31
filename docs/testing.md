@@ -10,12 +10,16 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 762 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 868 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
 | `site_review.py` | 86 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, prices that differ between card, page and markup, phone links that dial another number, link suggestions, before and after comparison, damaged copies, language versions, error pages |
+| `site_checks.py` | 86 | Canonicals into redirects, soft 404, redirect chains, sitemap dates, blocked files, text written by scripts, markup against page, copied descriptions, contradicting facts, each with a harmless twin where a false alarm is likely |
+| `keyword_map.py` | 12 | Keyword Planner files in UTF-16, ranges and thousands in two notations, topics, matching pages, no formulas in the output |
+| `seo_report.py` | 5 | Escaped content, notes for unknown findings, no overwriting, Markdown |
+| `link_profile.py` | 3 | Dead, redirected and closed targets, Search Console export, unusable files |
 | `claim_check.py` | 167 | Numbers in digits and words, units, currencies, dates, quotes, seals, promises, names, the same words without a fact, facts files with guesses, English and German |
 | `seo_guard.py` | 107 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in five formats, collapsed titles, broken variables, prices, images, changed numbers, address endings, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
 | `log_review.py` | 17 | Real and fake Googlebot, IPv6, several hosts, text, W3C and JSON logs, errors, parameters, pages never requested, no visitor address in the output |
@@ -25,9 +29,11 @@ python3 tools/check_docs.py
 | `gsc_compare.py` | 46 | English, German and French headers, conflicting filters, missing rows, duplicate columns, damaged ZIPs |
 | `check_updates.py` | 16 | Feed dates, gaps in the history, unknown entries, damaged feeds |
 
-The auditor, the site review, the guard and the claim check can report 185 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
+The auditor, the site review, the guard and the claim check can report 229 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
 
 The same run checks the skill itself: every local link, whether every guide is reachable from `SKILL.md`, the templates, and whether cited line numbers exist in the archived Google documents.
+
+**Known false alarms.** On the PostgreSQL 14 manual, 1,159 pages, `WORD_REPEATED` flags 63 reference pages that simply name their subject often, and two hints each from `PLACEHOLDER_TEXT` and `LINK_WRONG_PAGE` are wrong. Read these three as weak leads.
 
 ## Damaged inputs
 
