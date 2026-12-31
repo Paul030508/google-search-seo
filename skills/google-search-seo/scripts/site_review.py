@@ -18,6 +18,7 @@ import math
 import os
 from pathlib import Path
 import re
+import signal
 import subprocess
 import sys
 import unicodedata
@@ -101,6 +102,7 @@ RULES = {
     "NOT_COMPRESSED": (5, "Practice", "Turn on gzip or Brotli for HTML, CSS and JavaScript.", "The response has a content-encoding header."),
     "NO_IDENTITY": (6, "Google", "Show who runs the site: a linked about, contact or imprint page with real details.", "Every page links to it."),
     "NO_AUTHOR": (6, "Google", "Name the author and why they know the subject, where readers would expect it.", "The article shows a byline."),
+    "PRICE_NOT_VISIBLE": (6, "Google", "Show the same price in the delivered HTML and fill page and markup from one source.", "The price in the markup can be found in the page source as text."),
     "SCHEMA_CANDIDATE": (6, "Google", "Add the markup only if every value is visible on the page. Check the required fields first.", "Validate with the Rich Results Test."),
 }
 STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed", 6: "Trust and appearance"}
@@ -125,6 +127,24 @@ AUDIT_ACTIONS = {
     "MISSING_DESCRIPTION": "Add one or two concrete sentences to the pages that matter most.",
     "MISSING_H1": "Add one main heading that names the topic.",
     "MISSING_IMG_ALT": "Describe images that carry information. Use an empty alt for decoration.",
+    "MISSING_VIEWPORT": "Add <meta name=viewport content=\"width=device-width, initial-scale=1\"> and check the page on a phone.",
+    "INVALID_CANONICAL": "Write the full public address of this page into the canonical, starting with https.",
+    "MULTIPLE_CANONICALS": "Keep one canonical. Several contradict each other.",
+    "CANONICAL_IN_BODY": "Move the canonical into the head. Google ignores it in the body.",
+    "CANONICAL_NOINDEX": "Decide for one signal: noindex for pages to exclude, a canonical for versions of a page.",
+    "SNIPPET_BLOCKED": "Remove nosnippet or max-snippet:0 unless the page should appear without a text preview.",
+    "ROBOTS_ROOT_BLOCKED": "Remove the rule that blocks the whole site for Googlebot if this is the public site.",
+    "SITEMAP_ROBOTS": "Unblock the address in robots.txt or take it out of the sitemap.",
+    "SITEMAP_INVALID_XML": "Repair the XML. Often an & in an address is not written as &amp;.",
+    "INVALID_HEAD_ELEMENT": "Move the element out of the head. Browsers end the head there, and tags after it may be lost.",
+    "META_REFRESH": "Replace it with a permanent redirect on the server.",
+    "CONFLICTING_ROBOTS": "Keep one robots tag. Google follows the most restrictive one.",
+    "UNSUPPORTED_ROBOTS_NOINDEX": "Google ignores noindex in robots.txt. Use a meta tag or the X-Robots-Tag header.",
+    "MULTIPLE_TITLES": "Keep one title in the head.",
+    "HREFLANG_RETURN": "Let both language versions name each other. Without the return link Google may ignore the pair.",
+    "HREFLANG_SELF": "List the page itself among its language versions.",
+    "HREFLANG_INVALID": "Use a language code, then a country if needed, such as en-GB. The country alone is not valid.",
+    "HREFLANG_CONFLICT": "Give each language code exactly one address.",
 }
 # These compare against a full file list. A partial copy would raise false alarms.
 NEEDS_ALL_FILES = {"BROKEN_LOCAL_LINK", "NO_INCOMING_LINK"}
@@ -155,23 +175,19 @@ class PageParser(HTMLParser):
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.stack = []  # (tag, region change, silent)
+        # (tag, region, silent, in head, in main, in article, in noscript or template), each including the elements around it.
+        self.stack = [("", None, False, False, False, False, False)]
         self.title, self.description, self.robots, self.base, self.canonical = "", "", [], None, None
         self.blocks, self.links, self.images, self.head_scripts, self.jsonld = [], [], [], [], []
         self.counts = Counter()
         self.has_main = self.breadcrumb = self.author = False
+        self.lang, self.hreflang, self.refresh = "", [], ""
         self.buffer, self.block_links, self.block_region, self.block_tag = [], [], None, None
         self.anchor = None
         self.raw = None
 
     def region(self):
-        for _, change, _ in reversed(self.stack):
-            if change:
-                return change
-        return "content"
-
-    def silent(self):
-        return any(item[2] for item in self.stack)
+        return self.stack[-1][1] or "content"
 
     def flush(self):
         text = " ".join("".join(self.buffer).split())
@@ -186,25 +202,32 @@ class PageParser(HTMLParser):
             self.flush()
             if tag == "p" or tag in {"li", "td", "th", "tr", "dd", "dt", "option"}:
                 self.close_open({"p"} if tag not in {"li"} else {"p", "li"}, until={"ul", "ol", "table", "div", "section"})
+        if tag == "body":
+            del self.stack[1:]  # A body ends an unclosed head.
         names = set((a.get("class", "") + " " + a.get("id", "")).lower().split())
         role, label = a.get("role", "").lower(), a.get("aria-label", "").lower()
-        inside_main = any(change == "main" for _, change, _ in self.stack)
+        _, around, quiet, in_head, inside_main, in_article, unseen = self.stack[-1]
         change = None
         if tag == "main" or role == "main":
             change, self.has_main = "main", True
         elif tag in {"nav", "aside"} or role in {"navigation", "contentinfo", "banner", "dialog"} or names & CHROME_NAMES:
             change = "chrome"
-        elif tag in {"header", "footer"} and not inside_main and not any(t == "article" for t, _, _ in self.stack):
+        elif tag in {"header", "footer"} and not inside_main and not in_article:
             change = "chrome"
         if names & {"breadcrumb", "breadcrumbs"} or "breadcrumb" in label or "brotkrumen" in label:
             self.breadcrumb = True
         if names & {"author", "byline", "post-author", "entry-author", "autor"} or a.get("rel", "").lower() == "author" or a.get("itemprop") == "author":
             self.author = True
+        if tag == "html" and not self.lang:
+            self.lang = a.get("lang", "").strip().lower()
         silent = tag in {"script", "style", "noscript", "template", "title", "textarea", "svg", "select"} or "hidden" in a
         if tag not in VOID_TAGS:
-            self.stack.append((tag, change, silent))
+            self.stack.append((tag, change or around, quiet or silent, in_head or tag == "head", inside_main or change == "main",
+                               in_article or tag == "article", unseen or tag in {"noscript", "template"}))
         if tag == "link" and "canonical" in a.get("rel", "").lower().split() and self.canonical is None:
             self.canonical = a.get("href", "").strip()
+        elif tag == "link" and a.get("hreflang") and "alternate" in a.get("rel", "").lower().split():
+            self.hreflang.append((a["hreflang"].strip().lower(), a.get("href", "").strip()))
         elif tag == "base" and self.base is None:
             self.base = a.get("href")
         elif tag == "title" and not self.title:
@@ -217,15 +240,17 @@ class PageParser(HTMLParser):
                 self.robots.append(a.get("content", "").lower())
             elif name == "author" and a.get("content"):
                 self.author = True
+            elif a.get("http-equiv", "").lower() == "refresh" and not self.refresh:
+                self.refresh = a.get("content", "")
         elif tag == "script":
             kind = a.get("type", "").split(";")[0].strip().lower()
             self.raw = []
             if kind == "application/ld+json":
                 self.counts["jsonld"] += 1
-            elif a.get("src") and any(t == "head" for t, _, _ in self.stack) and kind in {"", "text/javascript", "application/javascript"} \
+            elif a.get("src") and in_head and kind in {"", "text/javascript", "application/javascript"} \
                     and "async" not in a and "defer" not in a and "nomodule" not in a:
                 self.head_scripts.append(a["src"])
-        elif tag == "img" and not any(t in {"noscript", "template"} for t, _, _ in self.stack):
+        elif tag == "img" and not unseen:
             self.images.append(dict(src=a.get("src", ""), srcset=a.get("srcset", ""), lazy=a.get("loading", "").lower() == "lazy",
                                     data_src=a.get("data-src") or a.get("data-lazy-src") or a.get("data-srcset") or "",
                                     priority=a.get("fetchpriority", "").lower(), width=a.get("width", ""), height=a.get("height", ""),
@@ -273,11 +298,11 @@ class PageParser(HTMLParser):
         if self.raw is not None:
             self.raw.append(data)
             return
-        if self.silent() or any(t == "head" for t, _, _ in self.stack):
+        if self.stack[-1][2] or self.stack[-1][3]:
             return
-        if data.strip() and not self.buffer:
+        if data.strip() and self.block_tag is None:
             self.block_region = self.region()
-            self.block_tag = next((t for t, _, _ in reversed(self.stack) if t in BLOCKS), "div")
+            self.block_tag = next((item[0] for item in reversed(self.stack) if item[0] in BLOCKS), "div")
         if self.anchor is not None:
             self.anchor["text"].append(data)
         self.buffer.append(data)
@@ -307,7 +332,7 @@ def build_url(base, rel):
     return urljoin(base, quote(rel))
 
 
-def load_site(target, base):
+def load_site(target, base, most=5000):
     """Return pages keyed by address, a resolver for links and facts about the copy."""
     log = target / "crawl.json"
     sources, facts, redirects, errors, permanent = [], dict(kind="build", complete=True), {}, {}, set()
@@ -346,8 +371,8 @@ def load_site(target, base):
         audit_target = target
     if not sources:
         raise ValueError("No HTML pages found. Choose the folder made by site_crawl.py or the deployed build.")
-    if len(sources) > 2000:
-        raise ValueError("More than 2,000 pages. Review one section at a time.")
+    if len(sources) > most:
+        raise ValueError(f"More than {most:,} pages. Choose one section at a time.")
     pages, aliases = {}, {}
     for url, path, entry in sources:
         parser = PageParser()
@@ -543,24 +568,33 @@ def suggest_links(pages, home, context, rank, limit):
     seen_in = Counter(t for u in public for t in set(pages[u]["terms"]))
     owners = Counter(frozenset(pages[u]["topic"]) for u in public)
     vectors = {u: weights(u) for u in public}
+    # Which text blocks hold a word. Without this index a site with 1,000 pages would take many minutes.
+    holds = defaultdict(set)
+    for place, u in enumerate(public):
+        for number, block in enumerate(pages[u]["main"]):
+            if not block["tag"].startswith("h") and block["tag"] not in {"pre", "code"}:
+                for t in set(terms(block["text"])):
+                    holds[t].add((place, number))
     result = []
     for target in public:
         topic = pages[target]["topic"]
         if not topic or target == home or owners[frozenset(topic)] > 1:
             continue  # Two pages claim this topic. Settle that before adding links.
-        rare = sorted(topic, key=lambda t: (seen_in[t], topic.index(t)))[:3]
-        if len(rare) == 1 and (seen_in[rare[0]] > max(3, 0.4 * len(public)) or len(rare[0]) < 5):
+        # A number is no link text, and one common word such as “contents” says too little.
+        rare = sorted((t for t in topic if not t.isdigit()), key=lambda t: (seen_in[t], topic.index(t)))[:3]
+        if not rare or len(rare) == 1 and (seen_in[rare[0]] > max(3, min(20, 0.4 * len(public))) or len(rare[0]) < 5):
             continue
         need, options = set(rare), []
-        for source in public:
+        by_source = defaultdict(list)
+        for place, number in sorted(set.intersection(*(holds[t] for t in need))):
+            by_source[public[place]].append(pages[public[place]]["main"][number])
+        for source, blocks in by_source.items():
             if source == target or source in context[target]:
                 continue
             near = sum(v * vectors[target].get(t, 0) for t, v in vectors[source].items())
             if near < (0.15 if len(rare) == 1 else 0.05):
                 continue  # The words match but the pages are about different things.
-            for block in pages[source]["main"]:
-                if block["tag"].startswith("h") or block["tag"] in {"pre", "code"} or not need <= set(terms(block["text"])):
-                    continue
+            for block in blocks:
                 # Parts of an address, email or identifier such as modules@example.org are no link text.
                 spans = [("" if re.search(r"[@/_.:\\]$", block["text"][:m.start()][-1:]) or re.match(r"[@/_\\(]|[.:]\w", block["text"][m.end():])
                           else stem(m[0].casefold()), m.start(), m.end()) for m in WORD.finditer(block["text"])]
@@ -578,6 +612,8 @@ def suggest_links(pages, home, context, rank, limit):
                 if not best:
                     continue
                 phrase = block["text"][best[0]:best[1]]
+                if len(words(block["text"])) < len(words(phrase)) + 4:
+                    continue  # A label or a repeated chapter name, not a sentence that can carry a link.
                 if any(phrase.casefold() in link["text"].casefold() for link in block["links"]):
                     continue
                 left, right = max(0, best[0] - 70), min(len(block["text"]), best[1] + 70)
@@ -589,6 +625,14 @@ def suggest_links(pages, home, context, rank, limit):
         result += options[:3]
     result.sort(key=lambda o: (o["target_content_links"], -rank[o["source"]], o["target"]))
     return result[:limit]
+
+
+def is_vague(link, lang):
+    text = link["text"].casefold().strip(" .…»›→>")
+    if text not in VAGUE_ANCHORS or text == "plus" and not lang.startswith("fr"):
+        return False
+    # In a reference manual “continue” can be the subject. Then the address names it as well.
+    return text not in re.split(r"[^\w]+", unquote(link["href"]).casefold())
 
 
 def first_image(page):
@@ -635,7 +679,7 @@ def check_page(page, home, note):
             link["region"] != "chrome" and not link["href"].startswith("#") for link in p.links):
         note("NO_NEXT_STEP", url, "no link, button or form in the content")
     weak = [link for link in page["out"] if link["content"] and link["target"] and not link["label"]
-            and link["text"].casefold().strip(" .…»›→>") in VAGUE_ANCHORS]
+            and is_vague(link, p.lang)]
     if weak:
         note("WEAK_ANCHOR", url, f"“{weak[0]['text']}” → {weak[0]['address']}" + (f" and {len(weak) - 1} more" if len(weak) > 1 else ""))
     blocked = [link for link in page["out"] if "nofollow" in link["rel"] and link["target"]]
@@ -662,6 +706,13 @@ def check_page(page, home, note):
     if article and not p.author and not any("author" in text for text in p.jsonld):
         note("NO_AUTHOR", url, "looks like an article without a named author")
     types = page["types"]
+    prices = markup_prices(p.jsonld)
+    if prices:
+        text = " ".join(b["text"] for b in p.blocks)
+        absent = sorted(x for x in prices if not shows_price(text, x))
+        if len(absent) == len(prices):
+            why = "the page text shows other prices" if PRICE.search(text) else "no price in the delivered text, it may appear only after scripts run"
+            note("PRICE_NOT_VISIBLE", url, f"markup says {absent[0]:.2f}, {why}")
     sells = any(BUY.search(b["text"]) for b in p.blocks if b["tag"] == "button") or any(BUY.search(link["text"]) for link in p.links)
     if PRICE.search(page["body"]) and sells and not types & {"Product", "ProductGroup"}:
         note("SCHEMA_CANDIDATE", url, "Product: price and buy button are visible")
@@ -671,6 +722,46 @@ def check_page(page, home, note):
         note("SCHEMA_CANDIDATE", url, "BreadcrumbList: a visible breadcrumb exists")
     if url == home and not types & {"WebSite", "Organization", "LocalBusiness"} and not any(t.endswith(("Business", "Organization", "Store")) for t in types):
         note("SCHEMA_CANDIDATE", url, "Organization and WebSite on the home page")
+
+
+def markup_prices(blocks):
+    """Prices a page states for its products in JSON-LD."""
+    found, pending = set(), []
+    for text in blocks:
+        try:
+            pending.append((json.loads(text), False))
+        except (ValueError, RecursionError):
+            continue
+    while pending:
+        node, product = pending.pop()
+        if isinstance(node, list):
+            pending += [(n, product) for n in node]
+        elif isinstance(node, dict):
+            kinds = node.get("@type", [])
+            kinds = set(kinds if isinstance(kinds, list) else [kinds])
+            if product and kinds & {"Offer", "AggregateOffer"}:
+                for key in ("price", "lowPrice"):
+                    try:
+                        found.add(round(float(node[key]), 2))
+                    except (KeyError, TypeError, ValueError):
+                        pass
+                continue  # Shipping costs and instalments below are other prices.
+            # Similar products on the page are not its own offer.
+            pending += [(v, product or bool(kinds & {"Product", "ProductGroup"})) for k, v in node.items()
+                        if isinstance(v, (dict, list)) and k not in {"isRelatedTo", "isSimilarTo", "isAccessoryOrSparePartFor"}]
+    return {price for price in found if price > 0}
+
+
+def shows_price(text, price):
+    """Whether the number stands in the text, in any common notation: 1,099.00, 1.099,00, 1 099 or 1099."""
+    cents = round(price * 100)
+    digits = {re.sub(r"\D", "", n) for n in re.findall(r"\d(?:[\d.,'’\u00a0\u202f]|\s(?=\d{3}\b))*", text)}
+    return str(cents) in digits or cents % 100 == 0 and str(cents // 100) in digits
+
+
+def folder_of(url):
+    parts = [x for x in urlsplit(url).path.split("/") if x]
+    return "/" + (parts[0] + "/" if len(parts) > 1 or parts and url.endswith("/") else "")
 
 
 def run_audit(facts):
@@ -731,12 +822,22 @@ def review(target, base, gsc=None, limit=12):
         note(code, group["urls"][0], f"{len(group['urls'])} pages share at least {group['size'] * 100:.0f}% of their text: "
              + ", ".join(urlsplit(u).path for u in group["urls"][:5]) + (f". Only these words differ: {', '.join(differing[:10])}" if swapped else ""))
     main_pages = [u for u in pages if u in public and not pages[u]["utility"]]
-    for i, a in enumerate(main_pages):
-        for b in main_pages[i + 1:]:
+    owners, place = defaultdict(list), {u: i for i, u in enumerate(main_pages)}
+    for u in main_pages:
+        for t in set(pages[u]["topic"]):
+            owners[t].append(u)
+    for a in main_pages:
+        shares = Counter(u for t in set(pages[a]["topic"]) for u in owners[t] if place[u] > place[a])
+        for b in sorted((u for u, n in shares.items() if n >= 2), key=place.get):
             left, right = set(pages[a]["topic"]), set(pages[b]["topic"])
-            names = {pages[a]["h1"].casefold(), pages[b]["h1"].casefold()}
-            if len(names) == 2 and not any(re.search(r"\s", name) for name in names):
-                continue  # Two different product or package names, even if one contains the other.
+            if re.findall(r"\d+", pages[a]["h1"] or pages[a]["title"]) != re.findall(r"\d+", pages[b]["h1"] or pages[b]["title"]):
+                continue  # Release 14.1 and 14.2, or part 1 and part 2, are a series.
+            names = {pages[u]["h1"] or pages[u]["title"] for u in (a, b)}
+            if len({name.casefold() for name in names}) == 2 and all(not re.search(r"\s", name) or name.isupper() for name in names):
+                continue  # Two different products, packages or commands, even if one name contains the other.
+            titles = [set(pages[u]["title_terms"]) for u in (a, b)]
+            if all(titles) and len(titles[0] & titles[1]) < 0.5 * len(titles[0] | titles[1]):
+                continue  # The heading repeats a slogan or a section name. The titles tell the pages apart.
             if a in alike and alike[a] == alike.get(b) or len(left & right) < 2 or home in (a, b) or (
                     pages[a]["canonical"] and pages[a]["canonical"] == pages[b]["canonical"]):
                 continue
@@ -777,7 +878,7 @@ def review(target, base, gsc=None, limit=12):
         # A deliberate noindex is normal, so ask before calling it a defect.
         shared_by = [int(m[1]) for m in (re.search(r"across (\d+) files", d) for d in {d for _, d in items}) if m]
         plan.append(dict(stage=1 if code in AUDIT_FIRST else 2, code=code, pages=sum(shared_by) or len({u for u, _ in items}), evidence="Google",
-                         action=AUDIT_ACTIONS.get(code, "See references/local-audit.md for this code."), retest="Repeat the audit.",
+                         action=AUDIT_ACTIONS[code], retest="Repeat the audit.",
                          examples=[dict(page=u, detail=d) for u, d in items[:3]], where=[u for u, _ in items]))
     for code, items in found.items():
         stage, evidence, action, retest = RULES[code]
@@ -793,7 +894,8 @@ def review(target, base, gsc=None, limit=12):
                      clicks_from_home=depth.get(u), linked_from=len(incoming[u]), linked_from_content=len(context[u]),
                      internal_rank=round(rank[u] * len(pages), 2), indexable=pages[u]["public"],
                      **({"impressions": impressions[u]} if u in impressions else {})) for u in ordered]
-    scope = dict(base_url=facts["base"], source=facts["kind"], pages=len(pages), indexable=len(public), complete=facts["complete"])
+    scope = dict(base_url=facts["base"], source=facts["kind"], pages=len(pages), indexable=len(public), complete=facts["complete"],
+                 folders=dict(Counter(map(folder_of, pages)).most_common()) if len({folder_of(u) for u in pages}) > 1 else {})
     for key in ("known_but_not_fetched", "stopped"):
         if facts.get(key):
             scope[key] = facts[key]
@@ -836,7 +938,11 @@ def show(result):
             print(f"\n{stage}. {STAGES[stage].upper()}")
         seen = f", {item['impressions']} impressions" if "impressions" in item else ""
         print(f"  [{item['code']}] {item['pages']} page{'s' if item['pages'] != 1 else ''}{seen}. {item['action']} ({item['evidence']})")
-        for example in item["examples"]:
+        if item["pages"] >= 5 and scope["folders"]:
+            counted = Counter(folder_of(u) for u in set(item["where"]))
+            print("      Where: " + ", ".join(f"{place} {n} of {scope['folders'].get(place, n)}" for place, n in counted.most_common(3)))
+        same = len({example["detail"] for example in item["examples"]}) == 1  # One mistake in a template needs one example.
+        for example in item["examples"][:1 if same else 3]:
             print(f"      {example['page']}: {example['detail']}")
     if result["link_suggestions"]:
         print("\nLINKS TO ADD, the words are already in the text")
@@ -878,4 +984,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # End quietly in “| head”.
     raise SystemExit(main())

@@ -43,6 +43,22 @@ def review_cases():
     yield "hub that carries the shared name", {**healthy(), **chapters, "manual/index.html": html("Miller manual", "Miller manual", "<p>7 parts</p>")}, {}, {"GENERIC_TITLE"}
     yield "company name instead of the topic", {**healthy(), **chapters, "manual/index.html": html("Miller manual", "Valve sizes", "<p>7 parts</p>")}, {"GENERIC_TITLE": "manual/"}, None
     yield "short product name is a topic", healthy(pump__index=PUMP.replace("Pump repair from £90 | Miller", "jq | Miller")), {}, {"GENERIC_TITLE"}
+    offer = '<script type="application/ld+json">{"@type":"Product","name":"Pump","offers":{"@type":"Offer","price":"%s","priceCurrency":"GBP"}}</script></head>'
+    for shown, price in (("£1,099.00", "1099"), ("1.099,50 €", "1099.50"), ("CHF 1’099", "1099.00"), ("1 099,00 €", "1099"), ("£90", "90.00")):
+        text = PUMP.replace("£90", shown).replace("</head>", offer % price)
+        yield f"markup price shown as {shown}", healthy(pump__index=text), {}, {"PRICE_NOT_VISIBLE"}
+    yield "markup with another price", healthy(pump__index=PUMP.replace("</head>", offer % "79.00")), {"PRICE_NOT_VISIBLE": "pump/"}, None
+    nested = PUMP.replace("<h1>Pump repair</h1>", "<h1>\n  <strong>Pump <em>repair</em></strong>\n</h1>")
+    yield "heading text in nested elements", healthy(pump__index=nested), {}, {"NO_H1", "TITLE_H1_APART"}
+    vague = '<p>The pump works in winter and summer, <a href="/pump/">plus</a> or <a href="/pump/#continue">continue</a> with the valve.</p></main>'
+    yield "word that is no filler here", healthy(index=HOME.replace("</main>", vague)), {}, {"WEAK_ANCHOR"}
+    yield "same word on a French page", healthy(index=HOME.replace("</main>", vague).replace('lang="en"', 'lang="fr"')), {"WEAK_ANCHOR": ""}, None
+    commands = {f"{n.lower().replace(' ', '-')}/index.html": html(f"{n} | Miller", n, f"<p>Creates object {i}.</p>") for i, n in enumerate(("CREATE TABLE", "CREATE TABLE AS"))}
+    yield "two commands", {**healthy(), **commands}, {}, {"SAME_TOPIC"}
+    slogan = {f"{n}/index.html": html(f"{n} oil | Miller", "Small fast reliable machines", f"<p>{n} costs £{i}.</p>") for i, n in enumerate(("Winter", "Summer"), 5)}
+    yield "slogan as heading, own titles", {**healthy(), **slogan}, {}, {"SAME_TOPIC"}
+    series = {f"r{n}/index.html": html(f"Release {n} changes | Miller", f"Release {n} changes", f"<p>Valve {n} was replaced.</p>") for n in ("14-1", "14-2")}
+    yield "releases of a series", {**healthy(), **series}, {}, {"SAME_TOPIC"}
     yield "title and heading disagree", healthy(pump__index=html("Pump repair | Miller", "Winter offers", "<p>Oil from £9.</p>")), {"TITLE_H1_APART": "pump/"}, None
     shared = {f"p{i}/index.html": html(f"Topic{i} | Miller", "Miller Compressors", f"<p>Fact {i}</p>") for i in range(5)}
     yield "site name as heading", {**healthy(), **shared}, {"SHARED_H1": None}, {"SAME_TOPIC", "TITLE_H1_APART"}

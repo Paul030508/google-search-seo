@@ -1,7 +1,7 @@
 {
   "name": "google-search-seo",
-  "version": "9.1.0",
-  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Connects Search Console, explains lost clicks and checks releases.",
+  "version": "9.2.0",
+  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Stops releases that would remove pages from Google. Connects Search Console.",
   "author": {
     "name": "Paul Gottschalk",
     "url": "https://github.com/Paul030508"

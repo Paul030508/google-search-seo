@@ -5,6 +5,7 @@ import csv
 import io
 import json
 import re
+import signal
 import sys
 import unicodedata
 import zipfile
@@ -241,6 +242,8 @@ def compare(before_path, after_path, limit=10, dimension=None):
 
 
 if __name__ == "__main__":
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # End quietly in “| head”.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8" if stream is sys.stdout else stream.encoding,

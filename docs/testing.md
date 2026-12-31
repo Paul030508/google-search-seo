@@ -10,19 +10,21 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 435 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 507 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
-| `site_review.py` | 51 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, link suggestions, before and after comparison, damaged copies |
+| `site_review.py` | 63 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, markup prices that are not on the page, link suggestions, before and after comparison, damaged copies |
+| `seo_guard.py` | 48 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in four formats, collapsed titles, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
+| `log_review.py` | 12 | Real and fake Googlebot, IPv6, several hosts, four log formats, errors, parameters, pages never requested, no visitor address in the output |
 | `site_crawl.py` | 17 | robots.txt, redirects, refusals, bot checks, rate limits, partial copies, against a temporary local server |
 | `search_console_server.py` | 114 | Sign-in, expired access, refusals, lost answers, approval before every change, reports, the test for an effect, against an invented Google |
 | `gsc_opportunities.py` | 15 | Own click rates, chance findings, decimal commas, brand queries, several pages per query, unusable exports |
 | `gsc_compare.py` | 46 | English, German and French headers, conflicting filters, missing rows, duplicate columns, damaged ZIPs |
 | `check_updates.py` | 16 | Feed dates, gaps in the history, unknown entries, damaged feeds |
 
-The auditor and the site review can report 128 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
+The auditor, the site review and the guard can report 150 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
 
 The same run checks the skill itself: every local link, whether every guide is reachable from `SKILL.md`, the templates, and whether cited line numbers exist in the archived Google documents.
 
@@ -38,6 +40,60 @@ All 114 cases talk to a stand-in for Google that runs on the same computer. Beyo
 | Simulated rise of 30%, 100 clicks a week | Found in 85% of 1,500 runs |
 
 **Not tested:** a real Google account from sign-in to report, a real change in Search Console, speed tests with the sign-in, and how the approval question looks in each Claude app. [Reports are welcome](https://github.com/Paul030508/google-search-seo/issues/new?template=bug.yml), without credentials or private data.
+
+## SEO guard on real documentation sites
+
+`tools/benchmark.py` downloads seven Ubuntu packages with the published documentation of PostgreSQL, Python and SQLite, checks their SHA-256 and runs three tests. It needs Debian or Ubuntu, about 45 MB and a few minutes. [benchmark.json](benchmark.json) holds the full result.
+
+```sh
+python3 tools/benchmark.py --check
+```
+
+**1. Real updates.** Two versions of the same site, compared as a pull request would be. The project had no influence on these changes.
+
+| Site | From → to | Pages compared | Blocked |
+| --- | --- | ---: | --- |
+| PostgreSQL 14 | 14.2 → 14.25 | 1,134 | 0 |
+| Python 3.12 | 3.12.3-1 → 3.12.3-1ubuntu0.19 | 517 | 0 |
+| SQLite | 3.46.1 → 3.53.4 | 794 | 5 pages removed without a redirect in the package |
+| SQLite | 3.53.4 → 3.55.0 | 837 | 1 page reduced from 2,476 words to a note of 71 |
+
+All six were checked by hand and are real. The authors may well have wanted them. That is the point of the guard: it asks. The packages hold no server redirects, so the public website can differ.
+
+**2. Mistakes built in on purpose.** On each site, 25 pages drawn at random with a fixed seed, so 75 per kind. A page counts only if it is reported under the right code.
+
+| Mistake | Reported |
+| --- | ---: |
+| noindex in the layout | 75 of 75 |
+| noindex sent by a `_headers` file | 75 of 75 |
+| Canonical points to staging | 75 of 75 |
+| Pages deleted without a redirect | 75 of 75 |
+| Redirect to a missing page | 75 of 75 |
+| Text only after JavaScript | 75 of 75 |
+| Empty title | 75 of 75 |
+| Same title on every page | 75 of 75 |
+| Structured data dropped | 75 of 75 |
+| Language version dropped | 75 of 75 |
+| All links to a page removed | 75 of 75 |
+
+The sites have no hreflang and hardly any structured data, so the test adds some to the drawn pages first.
+
+**3. Harmless edits.** Added sentences, reworded titles, new class names and file versions, removed whitespace, pages moved with a redirect, cart and sorting blocked in robots.txt, new linked pages. Each was applied to all three sites, 2,524 pages together. Blocked by mistake: 0.
+
+**4. Known gaps.** The guard is not built for these, and the numbers show it.
+
+| Mistake | Noticed |
+| --- | ---: |
+| Every fourth paragraph removed | 18 of 75 |
+| Language link with the right code and a wrong address | 0 of 75 |
+| Field emptied inside structured data | 0 of 75 |
+| Title replaced by a meaningless but unique one | 0 of 75 |
+
+**Tried once by hand.** On a small site built with Astro, a new style and a new site name in every title passed. A layout with noindex and the same title everywhere was blocked, and so was a renamed page. Other generators have not been tried.
+
+**How to read this.** Mistakes, harmless edits and rules come from the same author. Tests 2 and 3 show that the guard does what it says. They do not show how often it is right on your site. All three sites are technical documentation. Shops and news sites, with prices, dates and stock that change daily, are not covered. During development the first run reported 74 of 75 removed links. The missing one was a mistake in the test, not in the guard: one link was written in a way the test did not remove.
+
+Superseded packages can disappear from the archive. Then `--check` stops at the download, and the stored result can no longer be repeated in full.
 
 ## The makeover example
 
@@ -56,12 +112,17 @@ A finding group is one code on one site. It counted as right if the page really 
 
 Ten sites are too few for an error rate. Expect some wrong hints, more on unusual sites. That is why every line is a lead to verify.
 
+A third round in December 2026 used complete documentation sites instead of small copies, the seven packages [named above](#seo-guard-on-real-documentation-sites). It was used to repair the review, so it yields no error rate. It exposed a run time of more than four minutes on 500 pages, now 13 to 40 seconds, and four mistakes: headings that were missed when the text stood in a nested element, chapter numbers suggested as link text, commands and release numbers reported as competing pages, and slogans taken for topics. Each has an offline case now.
+
+15 pages of Apple and Samsung, read once by hand, produced no error in the technical check, only warnings. That test exposed the missed headings as well.
+
 ## Where they run
 
 | Environment | What runs |
 | --- | --- |
 | Ubuntu 24.04, Python 3.9 and 3.14 | Examples, offline cases, documentation check |
 | Windows Server 2025, Python 3.14 | The documented PowerShell commands and the Search Console cases, in a folder with a space in its name |
+| Ubuntu 24.04 | The GitHub Action from this repository, once on a clean build and once on the broken example |
 | Ubuntu 24.04, Chrome | Self-test of the browser inspector with a temporary local server |
 
 [Current results](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml)

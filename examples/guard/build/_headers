@@ -1,0 +1,3 @@
+# Keep the draft guides out of Google until they are reviewed
+/guides/*
+  X-Robots-Tag: noindex

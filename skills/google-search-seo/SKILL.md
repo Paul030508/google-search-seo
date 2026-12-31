@@ -1,10 +1,10 @@
 ---
 name: google-search-seo
-description: 'Audits, fixes and strengthens whole websites or single pages for organic Google Search, for live URLs, HTML files, repositories and website ZIPs. Use for any Google SEO request, even a casual one: pages missing from Google, ranking or click losses, site-wide SEO plans, better titles, meta descriptions and content, internal links, sitemap, robots.txt, noindex, canonical, hreflang, redirects, JSON-LD and rich results, Core Web Vitals, Search Console exports, relaunch or domain move, shop and local SEO, Discover, AI Overviews and AI Mode. Also connects Search Console to read reports, inspect URLs, submit sitemaps and measure changes, checks web sources, extracts page data and guides browser steps. Typical requests: "Warum findet Google meine Seite nicht?", "Mach SEO für meine Website", "Schreib mir Title und Description", "SEO vor dem Relaunch prüfen", "Compare GSC clicks". Excludes paid ads, internal site search, app store optimization, generic browsing and unrelated file or code tasks.'
+description: 'Audits, fixes and strengthens whole websites or single pages for organic Google Search, for live URLs, HTML files, repositories and website ZIPs. Use for any Google SEO request, even a casual one: pages missing from Google, ranking or click losses, site-wide SEO plans, better titles, meta descriptions and content, internal links, sitemap, robots.txt, noindex, canonical, hreflang, redirects, JSON-LD and rich results, Core Web Vitals, Search Console exports, relaunch or domain move, large shops and filter pages, local SEO, Discover, AI Overviews and AI Mode. Also connects Search Console, blocks SEO regressions in CI, reads Googlebot in server logs, checks web sources, extracts page data and guides browser steps. Typical requests: "Warum findet Google meine Seite nicht?", "Mach SEO für meine Website", "Schreib mir Title und Description", "SEO vor dem Relaunch prüfen", "Compare GSC clicks". Excludes paid ads, internal site search, app store optimization, generic browsing and unrelated file or code tasks.'
 compatibility: 'Claude.ai with code execution or Claude Code. Offline scripts use Python 3.9+ standard library. Optional local preview needs Node.js, Playwright and Chromium. Online checks and the Search Console connection require permitted network access.'
 license: 'PolyForm Shield 1.0.0 with additional permissions, see LICENSE.txt. Archived Google documentation is CC BY 4.0, see references/attribution.md.'
 metadata:
-  version: "9.1.0"
+  version: "9.2.0"
   author: "Paul Gottschalk"
 ---
 
@@ -36,6 +36,8 @@ Take the first row that fits and read only what it links. Combine rows when the 
 | “Connect my Search Console”, or a task there: inspect, submit a sitemap, add a property | [Connect](references/connect.md) |
 | “Did my change work?”, a fair test of titles or texts | [Did a change work?](references/measurement.md) |
 | Rich results, JSON-LD, product or event data | [Feature fields](references/features.md), then the [structured data guide](references/structured.md) |
+| Shop, catalogue or portal with many pages from templates, filters, variants, crawl budget, server logs | [Large sites](references/scale.md) |
+| “Make sure a release never breaks our SEO”, a check for pull requests or CI | [Protect what works](references/guard.md) |
 | Relaunch, new domain, new URLs, shop launch | [Site changes](references/changes.md) |
 | AI Overviews, AI Mode, AI training | [Ranking and AI visibility](references/ranking.md), [controls](references/controls.md) |
 | Security warning, spam or manual action | [Safety](references/safety.md), [spam policies](references/ranking.md) |

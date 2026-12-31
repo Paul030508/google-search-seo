@@ -1,0 +1,403 @@
+{
+ "seed": 20261231,
+ "pages_per_experiment": 25,
+ "releases": [
+  {
+   "site": "PostgreSQL 14",
+   "before": "14.2",
+   "after": "14.25",
+   "pages_before": 1134,
+   "pages_after": 1159,
+   "blocking": [],
+   "warnings": 0
+  },
+  {
+   "site": "Python 3.12",
+   "before": "3.12.3-1",
+   "after": "3.12.3-1ubuntu0.19",
+   "pages_before": 517,
+   "pages_after": 517,
+   "blocking": [],
+   "warnings": 0
+  },
+  {
+   "site": "SQLite",
+   "before": "3.46.1",
+   "after": "3.53.4",
+   "pages_before": 794,
+   "pages_after": 837,
+   "blocking": [
+    [
+     "PAGE_LOST",
+     "/asyncvfs.html"
+    ],
+    [
+     "PAGE_LOST",
+     "/c3ref/c_index_scan_unique.html"
+    ],
+    [
+     "PAGE_LOST",
+     "/c3ref/c_prepare_normalize.html"
+    ],
+    [
+     "PAGE_LOST",
+     "/c3ref/c_source_id.html"
+    ],
+    [
+     "PAGE_LOST",
+     "/session/sqlite3changeset_upgrade.html"
+    ]
+   ],
+   "warnings": 0
+  },
+  {
+   "site": "SQLite",
+   "before": "3.53.4",
+   "after": "3.55.0",
+   "pages_before": 837,
+   "pages_after": 848,
+   "blocking": [
+    [
+     "CONTENT_LOST",
+     "/speed.html"
+    ]
+   ],
+   "warnings": 0
+  }
+ ],
+ "defects": {
+  "noindex left in the layout": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "noindex sent by a _headers file": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "canonical points to staging": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "pages deleted without a redirect": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "redirect to a missing page": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "text only after JavaScript": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "empty title": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "same title on every page": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "structured data dropped": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "language version dropped": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "links to the pages removed": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  }
+ },
+ "harmless": {
+  "sentences added": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  },
+  "titles reworded": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  },
+  "new class names and asset versions": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  },
+  "whitespace removed": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  },
+  "pages moved with working redirects": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  },
+  "cart and sorting blocked in robots.txt": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  },
+  "new linked pages": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "examples": []
+   }
+  }
+ },
+ "not_covered": {
+  "every fourth paragraph removed": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 2
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 11
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 5
+   }
+  },
+  "language link to the wrong address": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 0
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 0
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 0
+   }
+  },
+  "field emptied inside structured data": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 0
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 0
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 0
+   }
+  },
+  "title replaced by a meaningless but unique one": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 0
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 0
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 0
+   }
+  }
+ }
+}

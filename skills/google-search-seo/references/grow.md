@@ -33,6 +33,8 @@ python3 scripts/gsc_opportunities.py queries.csv --brand "Miller" --site /path/t
 
 Read the first line of the review. **PARTIAL copy** means missing pages prove nothing. If the pages are empty without JavaScript, stop and check [rendering](rendering.md), because the tools read delivered HTML only.
 
+More than a few hundred pages from templates? Read [large sites](scale.md) first. There one repaired template beats a hundred repaired pages.
+
 No network and no files? Ask for the page source of the home page and the most important page. That is enough for steps 3 to 5 on two pages.
 
 ## 3. Read before you judge
@@ -109,6 +111,7 @@ python3 scripts/site_review.py /path/to/changed-build --base-url https://example
 - `resolved` is work done. `page removed` counts findings that vanished only because a page is gone, so check its redirect. `new` must be empty or explained.
 - Read the money pages once more as a stranger. A page can pass every check and still say nothing.
 - On the day of release call `log_release` with the changed addresses, or note date and addresses. If the sitemap changed, offer to submit it. After six to eight weeks `measure_effect` says whether the changed pages gained more than the others ([measurement](measurement.md)). Without the connection compare equal periods for both groups. Google itself advises waiting a few weeks ([G033 L41–43](sources/G033-seo-starter-guide-the-basics.md)).
+- Offer to keep it that way: the [guard](guard.md) saves the finished state and stops a release that breaks it.
 - A clean review proves that the defects are gone. It says nothing about rankings.
 
 ## Answer format

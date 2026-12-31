@@ -48,7 +48,7 @@ def check_target(source, href, path, fragment, files):
 def check_links(files):
     links = 0
     for source in sorted(files):
-        if Path(source).suffix not in SUFFIXES or source.startswith(("skills/", "examples/hreflang/", "examples/site/")):
+        if Path(source).suffix not in SUFFIXES or source.startswith(("skills/", "examples/hreflang/", "examples/site/", "examples/guard/build/", "examples/guard/seo.lock.json")):
             continue
         text = (ROOT / source).read_text(encoding="utf-8")
         found = set(re.findall(r"https?://[^\s\"'<>)`]+", text))
@@ -93,14 +93,13 @@ def check_numbers():
     archived = str((SKILL / "references/attribution.md").read_text(encoding="utf-8").count("\n- G"))
     per_tool = dict(re.findall(r"(\w+\.py) (\d+)", run.stdout))
     facts = [  # pattern, expected value, files that must quote it
-        (r"(\d+) offline cases", cases, ("README.md", "docs/testing.md")),
+        (r"(\d+) offline cases", cases, ("docs/testing.md",)),
         (r"(\d+) of (?:\d+) pass", cases, ("README.md",)),
         (r"(?:\d+) of (\d+) pass", cases, ("README.md",)),
-        (r"(\d+) finding codes", codes, ("README.md", "docs/testing.md")),
-        (r"\| (\d+) of \d+ \|", codes, ("README.md",)),
-        (r"\| \d+ of (\d+) \|", codes, ("README.md",)),
-        (r"(\d+) archived Google", archived, ("README.md",)),
-        (r"original link \| (\d+)", archived, ("README.md",)),
+        (r"(\d+) finding codes", codes, ("docs/testing.md",)),
+        (r"triggered by a test \| (\d+) of \d+ \|", codes, ("README.md",)),
+        (r"triggered by a test \| \d+ of (\d+) \|", codes, ("README.md",)),
+        (r"(\d+) archived Google", archived, ("README.md", "docs/how-it-works.md")),
         *((rf"`{re.escape(name)}` \| (\d+) \|", count, ("docs/testing.md",)) for name, count in per_tool.items()),
     ]
     for pattern, expected, names in facts:
@@ -110,6 +109,39 @@ def check_numbers():
                 errors.append(f"{name}: expected to quote {expected} as /{pattern}/")
             errors.extend(f"{name}: quotes {value}, measured {expected} for /{pattern}/"
                           for value in quoted if value != expected)
+
+
+def check_benchmark():
+    """The figures on real sites come from docs/benchmark.json."""
+    data = json.loads((ROOT / "docs/benchmark.json").read_text(encoding="utf-8"))
+
+    def total(kind, field):
+        return sum(site[field] for case in data[kind].values() for site in case.values())
+    pages, blocked = sum(r["pages_before"] for r in data["releases"]), sum(len(r["blocking"]) for r in data["releases"])
+    edits = next(iter(data["harmless"].values()))
+    expected = {"README.md": [
+        f"{pages:,} pages compared | {blocked} pages blocked",
+        f"| {len(data['defects'])} kinds of deployment mistakes, built into {3 * data['pages_per_experiment']} pages each | {total('defects', 'found')} of {total('defects', 'pages')} reported",
+        f"| {len(data['harmless'])} kinds of harmless edits, {sum(s['pages'] for s in edits.values()):,} pages each | {total('harmless', 'blocked')} pages blocked",
+        f"| {len(data['not_covered'])} kinds of mistakes it is not built for | {total('not_covered', 'found')} of {total('not_covered', 'pages')} noticed"],
+        "docs/testing.md": [f"| {r['before']} → {r['after']} | {r['pages_before']:,} | {len(r['blocking'])} " for r in data["releases"]]}
+    text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
+    for kind in ("defects", "not_covered"):
+        rows = [f"{sum(s['found'] for s in case.values())} of {sum(s['pages'] for s in case.values())}" for case in data[kind].values()]
+        quoted = re.findall(r"^\| .+? \| (\d+ of \d+) \|$", text.split("**2. Mistakes")[1].split("**4. Known gaps")[kind == "not_covered"].split("**How to read")[0], re.M)
+        if quoted != rows:
+            errors.append(f"docs/testing.md: quotes {quoted}, benchmark.json says {rows}")
+    for name, lines in expected.items():
+        content = (ROOT / name).read_text(encoding="utf-8")
+        errors.extend(f"{name}: expected “{line}”" for line in lines if line.rstrip() not in content)
+
+
+def check_action():
+    """The version in the action example must be the one being released."""
+    version = json.loads((ROOT / ".claude-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+    for name in ("README.md", "skills/google-search-seo/references/guard.md"):
+        if re.findall(r"uses: Paul030508/google-search-seo@(\S+)", (ROOT / name).read_text(encoding="utf-8")) != [f"v{version}"]:
+            errors.append(f"{name}: the action example should use v{version}")
 
 
 def check_release_notes():
@@ -122,6 +154,8 @@ def check_release_notes():
 if __name__ == "__main__":
     checked = check_links(tracked())
     check_numbers()
+    check_benchmark()
+    check_action()
     check_release_notes()
     if errors:
         raise SystemExit("DOCUMENTATION CHECK FAILED\n" + "\n".join(errors))

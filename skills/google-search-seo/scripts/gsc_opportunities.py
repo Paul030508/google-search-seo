@@ -14,6 +14,7 @@ import json
 import math
 from pathlib import Path
 import re
+import signal
 import sys
 import zipfile
 import zlib
@@ -276,4 +277,6 @@ def main():
 
 
 if __name__ == "__main__":
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # End quietly in “| head”.
     main()

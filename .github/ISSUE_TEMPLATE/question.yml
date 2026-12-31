@@ -14,4 +14,4 @@ body:
     id: version
     attributes:
       label: Version and environment, if relevant
-      placeholder: 9.1.0, Claude.ai
+      placeholder: 9.2.0, Claude.ai
