@@ -20,7 +20,7 @@ Exit code 0 means nothing blocking, 1 at least one blocking change, 2 not comple
 **GitHub Actions.** The repository is also an action. It writes the findings into the checks page and the job summary.
 
 ```yaml
-      - uses: Paul030508/google-search-seo@v9.2.0
+      - uses: Paul030508/google-search-seo@v9.3.0
         with:
           path: dist
           base-url: https://example.com/
@@ -33,29 +33,34 @@ Exit code 0 means nothing blocking, 1 at least one blocking change, 2 not comple
 | Astro, Vite, Vue | `dist` |
 | Next.js with `output: 'export'` | `out` |
 | Hugo, Gatsby | `public` |
+| Nuxt with `nuxt generate` | `.output/public` |
 | Eleventy, Jekyll | `_site` |
 | Docusaurus | `build` |
-| Rendered by a server on each request | Start the server in CI, copy it with `site_crawl.py http://127.0.0.1:3000/ copy --allow-local --max-pages 500`, then check `copy` |
+| VitePress | `docs/.vitepress/dist` |
+| Rendered by a server on each request | Start the server in CI, copy it with `site_crawl.py http://127.0.0.1:3000/ copy --allow-local --public-url https://example.com/ --max-pages 5000`, then check `copy`. Without `--public-url`, pages that only the sitemap names are missed |
 | Rendered only in the browser | The delivered HTML is empty, so there is nothing to protect. Settle [rendering](rendering.md) first. |
 
-For a preview with its own address pass that address as `--base-url`. Take both states from the same kind of source. A build calls a page `/about.html`, a server may call it `/about`. Paths are compared, not hosts. A canonical that names the public site counts as correct on the preview as long as the path matches.
+For a preview with its own address pass that address as `--base-url`. Take both states from the same kind of source. For `about.html` the guard takes the address your pages use themselves: `/about` if canonicals or most links say so, else `/about.html`. Error pages such as `404.html` are left out. Paths are compared, not hosts. A canonical that names the public site counts as correct on the preview as long as the path matches.
 
 ## What it blocks
 
 | Blocking | Only a note |
 |---|---|
 | Page gone without a redirect, or redirected to nothing | A page that was private is now open |
+| The same page under an address with another ending, such as `/about` and `/about/` | A field missing or empty in structured data that was filled before |
 | noindex added in the HTML, or in a `_headers` file | Canonical, description or heading missing |
-| robots.txt now blocks the page | More than half of the text gone |
+| robots.txt now blocks the page | More than half of the text gone, or at least 12% on five or more pages at once |
 | Canonical points to another address | Fewer than half of the internal links left |
 | More than four fifths of the text gone, as when content moves into JavaScript | Page two or more clicks further from the home page |
 | Title empty, or one title for many pages that had their own | Page left the sitemap |
 | Last internal link to a page removed | New page without any link |
-| hreflang entries or rich result types missing | |
+| hreflang entries or rich result types missing | Title that no longer shares a word with an unchanged heading |
+| hreflang entry that names a missing page or another host | |
+| `undefined`, `[object Object]` or an unfilled placeholder in title, heading or description | |
 
 New wording, new titles, new pages and moved pages with a working redirect pass.
 
-It reads redirects from `_redirects` in the build, from immediate meta refresh, from the crawl and from files given with `--redirects`: `vercel.json`, `_redirects` or a CSV with `from,to`. Rules in Nginx, Apache or a CDN are invisible to it. Export them as CSV, otherwise every moved page counts as lost.
+It reads redirects from `_redirects` in the build, from immediate meta refresh, from the crawl and from files given with `--redirects`: `vercel.json`, `netlify.toml`, `_redirects` or a CSV with `from,to`. Rules in Nginx, Apache or a CDN are invisible to it. Export them as CSV, otherwise every moved page counts as lost.
 
 ## When it blocks
 
@@ -67,6 +72,6 @@ It reads redirects from `_redirects` in the build, from immediate meta refresh, 
 ## Limits
 
 - It compares. It does not judge whether the first state was good. For that use the [release check](local-audit.md) and the [review](grow.md).
-- It does not see wrong prices, wrong fields inside structured data, language links with the right code and a wrong address, a meaningless but unique title, or a few missing paragraphs. The [benchmark](https://github.com/Paul030508/google-search-seo/blob/main/docs/testing.md#seo-guard-on-real-documentation-sites) measures these gaps as well.
+- It does not see wrong prices or other wrong facts, missing images, or missing paragraphs on fewer than five pages. A wrong value inside structured data passes, only a missing or empty field is noted. The [benchmark](https://github.com/Paul030508/google-search-seo/blob/main/docs/testing.md#seo-guard-on-real-documentation-sites) measures these gaps as well.
 - It reads files. Headers and redirects set by the server, CDN or firewall need a check after deployment: crawl a few pages, or use `inspect_urls`.
 - Google may take weeks to notice a mistake and weeks to notice the repair. A green check says nothing about rankings.

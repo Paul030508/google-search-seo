@@ -68,7 +68,21 @@ def guard_cases():
     yield "product markup dropped", {pump: page("pump").replace('"Product"', '"Thing"')}, {("SCHEMA_LOST", "/pump/")}
     yield "helper type dropped", {pump: page("pump").replace('"name":"x"', '"name":"x","brand":{"@type":"Brand","name":"y"}')}, set()
     yield "heading and description dropped", {pump: page("pump").replace("<h1>pump</h1>", "").replace('name="description"', 'name="x"')}, {("HEADING_LOST", "/pump/"), ("DESCRIPTION_LOST", "/pump/")}
+    yield "language link to another host", {pump: page("pump").replace(f'"de" href="{BASE}', '"de" href="https://staging.example.net/')}, {("HREFLANG_AWAY", "/pump/")}
+    yield "language link to a page that was never here", {pump: page("pump").replace("/de/pump/", "/de/pumpe/")}, set()
+    yield "language link to a missing page", {pump: page("pump").replace(f'"en" href="{BASE}pump/', f'"en" href="{BASE}en/pump/')}, {("HREFLANG_AWAY", "/pump/")}
+    yield "broken variable in the title", {pump: page("pump", "undefined | Miller")}, {("BROKEN_TEXT", "/pump/")}
+    yield "broken variable in the description", {pump: page("pump").replace("About pump", "Buy {{ product.name }} now")}, {("BROKEN_TEXT", "/pump/")}
+    yield "word that only contains a broken value", {pump: page("pump", "pump nullification and undefinedness")}, set()
+    yield "new page with a raw object", {"extra__index_dot_html": page("extra", "[object Object]"), pump: page("pump", links='<a href="/extra/">extra</a>')}, {("BROKEN_TEXT", "/extra/")}
+    yield "new page about null", {"extra__index_dot_html": page("extra", "What null means"), pump: page("pump", links='<a href="/extra/">extra</a>')}, set()
+    yield "field emptied in the markup", {pump: page("pump").replace('"name":"x"', '"name":""')}, {("SCHEMA_FIELD_LOST", "/pump/")}
+    yield "title about something else", {pump: page("pump", "Entry 7")}, {("TITLE_OFF_TOPIC", "/pump/")}
+    yield "page under an address without the slash", {pump: None, "pump_dot_html": page("pump", "").replace(f'canonical" href="{BASE}pump/', f'canonical" href="{BASE}pump'),
+                                                            "index_dot_html": page("home", links=MENU.replace("/pump/", "/pump")).replace("/home/", "/"), "sitemap_dot_xml": SITEMAP.replace("/pump/", "/pump")}, {("ADDRESS_CHANGED", "/pump/"), ("TITLE_LOST", "/pump/")}
     yield "menu entry removed", {"index_dot_html": page("home", links=MENU.replace("/pump/", "#")).replace("/home/", "/")}, {("LINKS_LOST", "/pump/")}
+    yield "links to /pump/index", {"index_dot_html": page("home", links=MENU.replace("/pump/", "/pump/index")).replace("/home/", "/")}, set()
+    yield "page moved, links left to the redirect", {pump: None, "pumps__index_dot_html": page("pumps"), "sitemap_dot_xml": SITEMAP.replace("/pump/", "/pumps/"), "_redirects": "/pump/ /pumps/ 301\n"}, set()
     yield "links set to nofollow", {"index_dot_html": page("home", links=MENU.replace('href="/pump/"', 'rel="nofollow" href="/pump/"')).replace("/home/", "/")}, {("LINKS_LOST", "/pump/")}
     yield "sitemap entry removed", {"sitemap_dot_xml": SITEMAP.replace(f"<url><loc>{BASE}pump/</loc></url>", "")}, {("SITEMAP_DROPPED", "/pump/")}
     yield "new page without a link", {"extra__index_dot_html": page("extra")}, {("NEW_PAGE_UNLINKED", "/extra/")}
@@ -104,8 +118,8 @@ def run_guard_cases(errors, tally):
         tmp = Path(td)
         before = seo_guard.snapshot(write(tmp / "before", site()), BASE)[0]
         clean = before["pages"]["/pump/"]
-        check("seo_guard.py", "record of a page", clean["index"] and clean["crawl"] and clean["canonical"] == "self" and clean["hreflang"] == ["de", "en"]
-              and clean["schema"] == ["Product"] and clean["linked_from"] == 1 and clean["clicks"] == 1 and clean["sitemap"], clean)
+        check("seo_guard.py", "record of a page", clean["index"] and clean["crawl"] and clean["canonical"] == "self" and clean["hreflang"] == {"de": "/de/pump/", "en": "/pump/"}
+              and clean["schema"] == {"Product": ["name"]} and clean["linked_from"] == 1 and clean["clicks"] == 1 and clean["sitemap"], clean)
 
         def compare(folder, old=before):
             now, (_, resolve, facts) = seo_guard.snapshot(folder, BASE)
@@ -138,6 +152,32 @@ def run_guard_cases(errors, tally):
         found, _ = compare(tmp / "before", long)
         triggered |= {code for code, _ in found}
         check("seo_guard.py", "text cut to a third", found == {("CONTENT_SHRUNK", "/pump/")}, found)
+        full = {f"p{i}__index_dot_html": page(f"p{i}", links='<a href="/pump/">pump</a>') for i in range(6)}
+        long = seo_guard.snapshot(write(tmp / "full", site(**full)), BASE)[0]
+        less = {n: t.replace(WORDS * 4, WORDS * 3) for n, t in full.items()}
+        found, _ = compare(write(tmp / "less", site(**less)), long)
+        triggered |= {code for code, _ in found}
+        check("seo_guard.py", "six pages lose the same part", found == {("TEXT_BLOCK_LOST", f"/p{i}/") for i in range(6)}, found)
+        # Builds of Next.js and VitePress: the file is pump.html, the address /pump.
+        def flat(ending, sitemap=True):
+            files = {"index.html": page("home", links=f'<a href="/pump{ending}">pump</a> <a href="/valve{ending}">valve</a>').replace("/home/", "/"), "404.html": "<title>Not found</title><p>Nothing here",
+                     **{f"{n}.html": page(n).replace(f'canonical" href="{BASE}{n}/', f'canonical" href="{BASE}{n}{ending}') for n in ("pump", "valve")}}
+            return {**files, "sitemap.xml": SITEMAP.replace("/</loc>", "</loc>")} if sitemap else files
+        short = seo_guard.snapshot(write(tmp / "short", flat("")), BASE)[0]
+        check("seo_guard.py", "address without .html, error page left out", set(short["pages"]) == {"/", "/pump", "/valve"} and short["pages"]["/pump"]["sitemap"] and short["pages"]["/pump"]["canonical"] == "self", short)
+        named = seo_guard.snapshot(write(tmp / "named", flat(".html")), BASE)[0]
+        found, _ = compare(tmp / "named", short)
+        check("seo_guard.py", "same files, links with .html", set(named["pages"]) == {"/", "/pump.html", "/valve.html"} and not found, found)
+        found, _ = compare(write(tmp / "unlisted", flat("", sitemap=False)), short)
+        check("seo_guard.py", "sitemap lost on a site without .html", found == {("SITEMAP_DROPPED", "/pump"), ("SITEMAP_DROPPED", "/valve")}, found)
+        first = json.loads(json.dumps(before))
+        first["format"] = 1
+        first.pop("source", None)
+        for record in first["pages"].values():
+            record["hreflang"], record["schema"] = sorted(record["hreflang"]), sorted(record["schema"])
+        (tmp / "format1.json").write_text(json.dumps(first))
+        found, _ = compare(tmp / "before", seo_guard.read_lock(tmp / "format1.json"))
+        check("seo_guard.py", "lock file of version 9.2", not found, found)
         # Staging copies, other spellings of an address, redirect files.
         staging = seo_guard.snapshot(write(tmp / "staging", {n: t.replace(BASE, "https://preview.example.net/") for n, t in site().items()}), "https://preview.example.net/")[0]
         check("seo_guard.py", "staging copy equals the public site", not seo_guard.compare(before, staging, seo_guard.Redirects()))
@@ -150,9 +190,14 @@ def run_guard_cases(errors, tally):
         rules.read(tmp / "vercel.json")
         rules.read(tmp / "map.csv")
         got = [rules.target(p) for p in ("/blog/hi", "/blog/hi/", "/docs/a/b", "/a.b/x", "/axb/x", "/beta/", "/blogs/hi")]
+        (tmp / "netlify.toml").write_text('[build]\n  publish = "dist"\n\n[[redirects]]\n  from = "/old/*"\n  to = "/new/:splat"\n\n[[redirects]]\n  from = \'/app/*\'\n  to = "/index.html"\n  status = 200\n\n'
+                                          '[[redirects]]\n  from = "/fr"\n  to = "/fr/"\n  status = 302\n  conditions = {Country = ["FR"]}\n')
+        toml = seo_guard.Redirects()
+        toml.read(tmp / "netlify.toml")
+        check("seo_guard.py", "netlify.toml", [toml.target(p) for p in ("/old/a", "/app/x", "/fr")] == ["/new/a", None, None], (toml.exact, toml.patterns))
         check("seo_guard.py", "vercel.json and CSV", got == ["/articles/hi", "/articles/hi", "/manual/a/b", "/y/", None, None, None], got)
-        lost = [d for c, p, d in seo_guard.compare(before, seo_guard.snapshot(write(tmp / "flat", {**site(pump__index_dot_html=None), "pump.html": page("pump")}), BASE)[0], seo_guard.Redirects()) if c == "PAGE_LOST"]
-        check("seo_guard.py", "same page under another spelling", len(lost) == 1 and "/pump.html" in lost[0], lost)
+        flat_build = [d for c, p, d in seo_guard.compare(before, seo_guard.snapshot(write(tmp / "flat", {**site(pump__index_dot_html=None), "pump.html": page("pump")}), BASE)[0], seo_guard.Redirects()) if c == "ADDRESS_CHANGED"]
+        check("seo_guard.py", "same page under another spelling", flat_build == ["→ /pump.html"], flat_build)
         # Command line.
         lock = tmp / "seo.lock.json"
         done = run("seo_guard.py", tmp / "before", "--base-url", BASE, "--save", lock)

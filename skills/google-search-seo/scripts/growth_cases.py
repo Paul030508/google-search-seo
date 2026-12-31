@@ -38,6 +38,14 @@ def review_cases():
     town = "<p>We look after compressors in {0} and around. " + FILL * 2 + "Our team in {0} knows {0} well.</p>"
     other = html("Belt change | Miller", "Belt change", '<p>A pump repair is often cheaper than a new pump, 90 pounds on average.</p><a href="/pump/">Prices</a>')
     yield "healthy site", healthy(), {}, None
+    yield "error pages and app shell are no pages", healthy(**{"404": "<title>404</title><title>Not found</title>", "200": "<div id=app></div><script src=/a.js></script>", "_not-found": "<title>404</title>"}), {}, {"MISSING_TITLE", "MULTIPLE_TITLES", "MISSING_H1", "NO_LINK_PATH", "EMPTY_INITIAL_HTML"}
+    yield "soft hyphens and zero-width marks", healthy(pump__index=PUMP.replace("<h1>Pump repair", "<h1>Pum\u00adp re&shy;pair\u200b").replace("A pump repair costs £90", "Open 7 days a week")), {}, {"TITLE_H1_APART", "GENERIC_TITLE"}
+    versions = '<link rel="alternate" hreflang="en-GB" href="https://example.com/gb/"><link rel="alternate" hreflang="en-US" href="https://example.com/us/">'
+    market = {f"{c}/index.html": html("Valve sizes | Miller", "Valve sizes", f"<p>{FILL * 3} 7 parts</p>", versions + '<meta name="description" content="Sizes">') for c in ("gb", "us")}
+    yield "two countries, one language", {**healthy(), **market}, {}, {"SWAPPED_NAMES", "NEAR_DUPLICATE", "SAME_TOPIC", "DUPLICATE_TITLE", "DUPLICATE_DESCRIPTION"}
+    yield "the same without hreflang", {**healthy(), **{n: t.replace(versions, "") for n, t in market.items()}}, {"NEAR_DUPLICATE": "gb/", "DUPLICATE_TITLE": "gb/"}, None
+    lists = {f"blog/{n}/index.html": html(f"{t} | Miller", t, f"<p>{FILL * 3} 7 posts</p><time>2026</time>") for n, t in (("tags/oil", "Oil posts"), ("authors/kim", "Kim posts"))}
+    yield "lists of posts are no articles and no doorways", {**healthy(), **lists}, {"NEAR_DUPLICATE": "blog/tags/oil/"}, {"NO_AUTHOR", "SWAPPED_NAMES"}
     yield "generic home title", healthy(index=HOME.replace("Compressor repair in Leeds | Miller", "Welcome")), {"GENERIC_TITLE": ""}, None
     chapters = {f"c{i}/index.html": html(f"Chapter{i} | Miller manual", f"Chapter{i}", f"<p>Part {i}</p>") for i in range(5)}
     yield "hub that carries the shared name", {**healthy(), **chapters, "manual/index.html": html("Miller manual", "Miller manual", "<p>7 parts</p>")}, {}, {"GENERIC_TITLE"}
@@ -101,6 +109,7 @@ def review_cases():
     yield "nobody responsible", {**anonymous, "belt/index.html": other.replace('<a href="/contact/">Contact</a>', "")}, {"NO_IDENTITY": ""}, None
     post = html("Belt wear | Miller", "Belt wear", '<p>A belt lasts 4,000 hours.</p><time datetime="2026-01-01">1 January</time>')
     yield "article without author", {**healthy(), "blog/belt/index.html": post}, {"NO_AUTHOR": "blog/belt/", "SCHEMA_CANDIDATE": "blog/belt/"}, None
+    yield "software manual under /guide/ is no article", {**healthy(), "guide/belt/index.html": post}, {}, {"NO_AUTHOR"}
     yield "article with byline", {**healthy(), "blog/belt/index.html": post.replace("<p>", '<p class="byline">By Sam</p><p>')}, {}, {"NO_AUTHOR"}
     yield "shop page without markup", healthy(pump__index=PUMP.replace("</main>", "<button>Add to cart</button></main>")), {"SCHEMA_CANDIDATE": "pump/"}, None
     yield "audit findings are included", healthy(pump__index=PUMP.replace("</head>", '<meta name="robots" content="noindex"></head>')), {"NOINDEX_PRESENT": "pump/"}, None
@@ -197,6 +206,23 @@ def crawl_cases(tmp, check):
     log["pages"][0]["file"] = "../../outside.html"
     (tmp / "few/crawl.json").write_text(json.dumps(log), encoding="utf-8")
     check("site_review.py", "refuses a log that points outside", run("site_review.py", tmp / "few").returncode == 2)
+    server.shutdown()
+
+    # A test server whose pages name the public site, as a production build does.
+    public = "https://shop.example/"
+    server, handler, url = serve({
+        "/": (200, {}, HOME.replace('href="/pump/"', f'href="{public}pump/"').replace("</head>", f'<link rel="canonical" href="{public}"></head>')), "/pump/": (200, {}, PUMP), "/contact/": (200, {}, CONTACT),
+        "/robots.txt": (200, {"Content-Type": "text/plain"}, f"Sitemap: {public}map.xml\n"), "/moved/": (301, {"Location": public + "pump/"}, ""),
+        "/map.xml": (200, {}, f"<urlset><url><loc>{public}listed/</loc></url><url><loc>{public}moved/</loc></url><url><loc>https://other.example/</loc></url></urlset>"),
+        "/listed/": (200, {}, html("Listed page | Miller", "Listed page", "<p>7 facts</p>"))})
+    done = crawl(url, "own", "--public-url", public)
+    log = json.loads((tmp / "own/crawl.json").read_text(encoding="utf-8")) if done.returncode == 0 else dict(pages=[])
+    got = {p["url"]: p.get("to") for p in log["pages"]}
+    check("site_crawl.py", "own server under its public address", got == {public: None, public + "pump/": None, public + "contact/": None, public + "listed/": None, public + "moved/": public + "pump/"}
+          and log["base_url"] == log["home"] == public, done.stderr or got)
+    done = run("site_review.py", tmp / "own", "--json")
+    codes = {item["code"] for item in json.loads(done.stdout)["plan"]} if done.returncode == 0 else {"-"}
+    check("site_review.py", "own server raises no alarm about the host", not codes & {"-", "CANONICAL_OTHER_ORIGIN", "BROKEN_LINK"}, done.stderr or codes)
     server.shutdown()
 
     for name, pages, words in (
