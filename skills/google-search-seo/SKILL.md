@@ -1,11 +1,11 @@
 ---
 name: google-search-seo
-description: 'Audits, fixes and improves how websites appear in organic Google Search, for live URLs, HTML files, repositories and website ZIPs. Use for any Google SEO request, even a casual one: pages missing from Google, ranking or click losses, better titles, meta descriptions and content, sitemap, robots.txt, noindex, canonical, hreflang, redirects, JSON-LD and rich results, Core Web Vitals, Search Console exports, relaunch or domain move, shop and local SEO, Discover, AI Overviews and AI Mode. Typical requests: "Warum findet Google meine Seite nicht?", "Mach SEO für meine Website", "Wie ranke ich besser?", "Schreib mir Title und Description", "SEO vor dem Relaunch prüfen", "Compare GSC clicks". Excludes paid ads, internal site search, app store optimization, generic browsing and unrelated file or code tasks.'
+description: 'Audits, fixes and improves how websites appear in organic Google Search, for live URLs, HTML files, repositories and website ZIPs. Use for any Google SEO request, even a casual one: pages missing from Google, ranking or click losses, better titles, meta descriptions and content, sitemap, robots.txt, noindex, canonical, hreflang, redirects, JSON-LD and rich results, Core Web Vitals, Search Console exports, relaunch or domain move, shop and local SEO, Discover, AI Overviews and AI Mode. Also for checking what a web source says, extracting page data with sources, and careful browser steps in Search Console or on a site. Typical requests: "Warum findet Google meine Seite nicht?", "Mach SEO für meine Website", "Wie ranke ich besser?", "Schreib mir Title und Description", "SEO vor dem Relaunch prüfen", "Compare GSC clicks". Excludes paid ads, internal site search, app store optimization, generic browsing and unrelated file or code tasks.'
 compatibility: 'Claude.ai with code execution or Claude Code. Offline scripts use Python 3.9+ standard library. Optional local preview needs Node.js, Playwright and Chromium. Online checks require permitted network access.'
-license: 'MIT. Archived Google documentation is CC BY 4.0, see references/attribution.md.'
+license: 'PolyForm Shield 1.0.0 with additional permissions, see LICENSE.txt. Archived Google documentation is CC BY 4.0, see references/attribution.md.'
 metadata:
-  version: "8.2.3"
-  author: "Paul030508"
+  version: "8.3.0"
+  author: "Paul Gottschalk"
 ---
 
 # Google Search SEO
@@ -26,15 +26,17 @@ Take the first row that fits and read only what it links. Combine rows when the 
 
 | Request | Start here |
 |---|---|
-| “Google findet meine Seite nicht” | [Missing page](#missing-page) |
-| “Prüf meine Website”, with a URL | [Live page check](references/live-page.md) |
-| “Kann das so online gehen?”, with files, a repository or a ZIP | [Release check](#release-check) |
-| “Warum verlieren wir Klicks?” | [Lost clicks](#lost-clicks) |
-| “Mach es besser”, new page, title, description, content | [Create or improve a page](references/improve.md) |
+| “Google can’t find my page” | [Missing page](#missing-page) |
+| “Check my website”, with a URL | [Live page check](references/live-page.md) |
+| “Can this go live?”, with files, a repository or a ZIP | [Release check](#release-check) |
+| “Why are we losing clicks?” | [Lost clicks](#lost-clicks) |
+| “Make it better”, new page, title, description, content | [Create or improve a page](references/improve.md) |
 | Rich results, JSON-LD, product or event data | [Feature fields](references/features.md), then the [structured data guide](references/structured.md) |
 | Relaunch, new domain, new URLs, shop launch | [Site changes](references/changes.md) |
 | AI Overviews, AI Mode, AI training | [Ranking and AI visibility](references/ranking.md), [controls](references/controls.md) |
 | Security warning, spam or manual action | [Safety](references/safety.md), [spam policies](references/ranking.md) |
+| “What does this source really say?”, a table or list to extract from web pages, an AI answer to verify | [Research and extraction](references/research.md) |
+| Steps to carry out in Search Console or on a website in a browser | [Browser operations](references/browser.md) |
 | Backlog, little time, or shop, local and SaaS specifics | [Priorities](references/priorities.md) |
 
 For a small direct request, such as one title or one robots.txt rule, deliver it without an audit.

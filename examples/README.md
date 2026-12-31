@@ -1,5 +1,13 @@
 # Running the examples
 
+Three small, invented cases that show what the checks report and why. To try two of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
+
+| Example | Shows | Exit code |
+| --- | --- | --- |
+| [Same tag, two goals](#windows) | A `noindex` that is wrong on one page and right on the other | 1, because a stated goal is violated |
+| [Missing hreflang link](#a-missing-hreflang-return-link) | A warning on the German page that is fixed in the English file | 0, because it is a warning |
+| [Search Console exports](#french-query-exports) | 85 clicks lost in the totals, four gained for the shared query | 0 |
+
 The files use example.com and fictional query counts. Run the commands from a new directory with Git and Python 3.9 or later.
 
 ## Windows

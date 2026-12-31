@@ -2,10 +2,10 @@ blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability privately
     url: https://github.com/Paul030508/google-search-seo/security/advisories/new
-    about: Do not include private data or credentials in a public issue.
-  - name: Install the skill
+    about: Visible only to you and the maintainer.
+  - name: Installation guide
     url: https://github.com/Paul030508/google-search-seo#install
-    about: Choose Claude Code, the Claude.ai ZIP or the offline Python examples.
-  - name: Hilfe auf Deutsch
-    url: https://github.com/Paul030508/google-search-seo/blob/main/docs/README.de.md
-    about: Installation und erste Beispiele auf Deutsch.
+    about: Claude Code, Claude.ai or the Python checks on their own.
+  - name: Worked examples
+    url: https://github.com/Paul030508/google-search-seo/blob/main/examples/README.md
+    about: Reproduce the noindex, hreflang and Search Console examples offline.

@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -48,6 +49,14 @@ def frontmatter_errors(text, folder):
     if not text[match.end():].strip():
         result.append("Empty skill instructions")
     return result
+
+
+def finding_codes(source):
+    """Collect the finding codes written in the auditor, including the two built from a field name."""
+    codes = set(re.findall(r'"([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)"', source))
+    if '"DUPLICATE_" + field.upper()' in source:
+        codes |= {"DUPLICATE_TITLE", "DUPLICATE_DESCRIPTION"}
+    return codes
 
 
 def main() -> int:
@@ -168,6 +177,8 @@ def main() -> int:
     namespace = "http://www.sitemaps.org/schemas/sitemap/0.9"
     page = (SKILL_ROOT / "resources/head-seo-minimal.html").read_text(encoding="utf-8")
     tests = 0
+    tally = Counter()  # Offline cases per script, printed so documentation can quote them.
+    triggered = set()  # Finding codes the auditor actually reported during the run.
 
     # Page cases use separate folders and processes, so a few can run side by side.
     pool = ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1))
@@ -176,6 +187,7 @@ def main() -> int:
     def case(*args, **kwargs):
         nonlocal tests
         tests += 1
+        tally["seo_audit.py"] += 1
         pending_cases.append(pool.submit(run_case, *args, **kwargs))
 
     def run_case(name, files, status, required=(), absent=(), options=(), expected_pages=None, clean=False,
@@ -191,6 +203,7 @@ def main() -> int:
             try:
                 payload = json.loads(res.stdout)
                 codes = {f["code"] for f in payload["findings"]}
+                triggered.update(codes)
                 for code, filename in (located or {}).items():
                     if not any(f["code"] == code and f["file"] == filename for f in payload["findings"]):
                         errors.append(f"{name} missing {code} at {filename}")
@@ -217,7 +230,7 @@ def main() -> int:
           "RAW_HTML_IN_TEXT", "INVALID_JSONLD", "UNSUPPORTED_ROBOTS_NOINDEX"])
     case("no output", {"node_modules/dummy.html": page}, 2, ["NO_HTML"], options=["--no-fail"], expected_pages=0)
     case("no-fail", {"index.html": bad}, 0, ["INVALID_JSONLD"], options=["--no-fail"])
-    case("relative", {"index.html": page.replace("https://example.com/beispielseite/", "/")}, 0, ["RELATIVE_CANONICAL"])
+    case("relative", {"index.html": page.replace("https://example.com/sample-page/", "/")}, 0, ["RELATIVE_CANONICAL"])
     case("bad type", {"index.html": '<script type="application/ld+json">{"@type":42}</script>'}, 1, ["JSONLD_INVALID_TYPE"])
     case("linked graph", {"index.html": '<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@id":"#a"},{"@type":"SoftwareApplication","name":"A","offers":{"price":0}}]}</script>'},
          0, ["SOFTWARE_REVIEW"], ["JSONLD_NO_TYPE", "SOFTWARE_FIELDS"])
@@ -247,9 +260,9 @@ def main() -> int:
          1, ["TEMPLATE_PLACEHOLDER"])
     # Relationship tests include both healthy and intentionally incomplete builds.
     origin = ["--base-url", base]
-    root_html = page.replace("https://example.com/beispielseite/", base)
-    new = page.replace("beispielseite/", "neu/")
-    old = new.replace("Konkreter Seitentitel", "Altes Produkt")
+    root_html = page.replace("https://example.com/sample-page/", base)
+    new = page.replace("sample-page/", "neu/")
+    old = new.replace("Specific page title", "Altes Produkt")
     blocked = new.replace("</head>", '<meta name="googlebot" content="noindex"></head>')
     case("excluded canonical destination", {"index.html": old, "neu/index.html": blocked},
          0, ["CANONICAL_NOINDEX"], options=origin, located={"CANONICAL_NOINDEX": "index.html"})
@@ -323,8 +336,8 @@ def main() -> int:
         f'<script type="application/ld+json">{lb_tpl}</script></head>'
     )
     case("bundled templates clean", {
-        "index.html": root_html.replace("</head>", bundled_head).replace("</main>", '<a href="/preise/">Preise</a></main>'),
-        "preise/index.html": page.replace("beispielseite/", "preise/").replace("Konkreter Seitentitel", "Preise").replace("Einzigartige", "Klare"),
+        "index.html": root_html.replace("</head>", bundled_head).replace("</main>", '<a href="/pricing/">Pricing</a></main>'),
+        "pricing/index.html": page.replace("sample-page/", "pricing/").replace("Specific page title", "Pricing").replace("A unique", "A clear"),
         "robots.txt": robots_tpl,
         "sitemap.xml": sitemap_tpl,
     }, 0, options=origin, expected_pages=2, clean=True)
@@ -477,13 +490,79 @@ def main() -> int:
     case("targeting one file never exempts others", {"404.html": noindex, "unrelated/index.html": noindex}, 0,
          ["EXPECTED_NOINDEX", "NOINDEX_PRESENT"], options=expected, located={"NOINDEX_PRESENT":"unrelated/index.html"})
 
+    # Document structure. Every defect below has the clean page above as its healthy counterpart,
+    # and "single elements" repeats the checks on a page that uses each element once.
+    head = '<html lang="en"><head><meta name="viewport" content="width=device-width">'
+    case("bare document", {"index.html": "<p>Text</p>"}, 0,
+         ["MISSING_LANG", "MISSING_VIEWPORT", "MISSING_H1", "NO_ROBOTS_TXT"])
+    case("repeated elements", {"index.html": head + '<title>A</title><title>B</title>'
+         '<meta name="description" content="A"><meta name="description" content="B">'
+         '<link rel="canonical" href="https://example.com/"><link rel="canonical" href="https://example.com/b/">'
+         '</head><body><h1>A</h1><h1>B</h1></body></html>'}, 0,
+         ["MULTIPLE_TITLES", "MULTIPLE_DESCRIPTIONS", "MULTIPLE_CANONICALS", "MULTIPLE_H1"])
+    case("single elements", {"index.html": root_html, "robots.txt": "User-agent: *\nAllow: /"}, 0, clean=True,
+         options=origin)
+    case("canonical fragment", {"index.html": root_html.replace(f'href="{base}"', f'href="{base}#top"')},
+         0, ["CANONICAL_FRAGMENT"])
+    case("canonical in body", {"index.html": f'<body><link rel="canonical" href="{base}"></body>'},
+         1, ["CANONICAL_IN_BODY"])
+    case("annotated canonical", {"index.html": f'<head><link rel="canonical" hreflang="en" href="{base}"></head>'},
+         0, ["ANNOTATED_CANONICAL"])
+    case("unnamed controls", {"index.html": '<body><a href="">X</a><button></button><img src="a.png"></body>'}, 0,
+         ["EMPTY_A_HREF", "EMPTY_BUTTON", "MISSING_IMG_ALT"])
+    case("named controls", {"index.html": '<body><a href="#x">X</a><button aria-label="Close"></button>'
+         '<img src="a.png" alt=""></body>'}, 0, absent=["EMPTY_A_HREF", "EMPTY_BUTTON", "MISSING_IMG_ALT"])
+    case("malformed link", {"index.html": '<a href="http://[">X</a>'}, 0, ["INVALID_LINK"])
+    case("robots token without effect", {"index.html": '<meta name="robots" content="noarchive">'}, 0,
+         ["UNUSED_ROBOTS_TOKEN"], ["NOINDEX_PRESENT"])
+
+    def script(body):
+        return f'<body><script type="application/ld+json">{body}</script></body>'
+    case("unclosed JSON-LD", {"index.html": '<body><script type="application/ld+json">{"@type":"Thing"}'}, 1,
+         ["UNCLOSED_JSONLD"])
+    case("scalar JSON-LD without context", {"a.html": script("42"), "b.html": script('{"@type":"Thing"}')}, 0,
+         ["JSONLD_NODE", "JSONLD_NO_CONTEXT"], located={"JSONLD_NODE": "a.html", "JSONLD_NO_CONTEXT": "b.html"})
+    markup_case("short breadcrumb", {"@type": "BreadcrumbList", "itemListElement": [{"@type": "ListItem", "name": "A"}]},
+                ["BREADCRUMB_TOO_SHORT"])
+    markup_case("breadcrumb without positions", {"@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "name": "A"}, {"@type": "ListItem", "name": "B"}]}, ["BREADCRUMB_POSITION"])
+    markup_case("node without type", {"name": "X"}, ["JSONLD_NO_TYPE"])
+    markup_case("complete breadcrumb", {"@type": "BreadcrumbList", "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "A", "item": base},
+                {"@type": "ListItem", "position": 2, "name": "B"}]}, absent=["BREADCRUMB_TOO_SHORT", "BREADCRUMB_POSITION"])
+    markup_case("additional business type", {"@type": "LocalBusiness", "name": "X", "address": "Main St 1",
+                "additionalType": "Bakery"}, ["LOCALBUSINESS_ADDITIONAL_TYPE"])
+
+    # Root files, including the documented size and entry limits.
+    case("robots without effect", {"index.html": page, "sitemap.xml": sitemap,
+         "robots.txt": "User-agent: *\nCrawl-delay: 5\n"}, 0, ["UNSUPPORTED_CRAWL_DELAY", "NO_SITEMAP_DIRECTIVE"])
+    case("relative sitemap directive", {"index.html": page, "robots.txt": "User-agent: *\nSitemap: /sitemap.xml\n"}, 1,
+         ["INVALID_SITEMAP_URL"], ["NO_SITEMAP_DIRECTIVE"])
+    case("oversized robots", {"index.html": page, "robots.txt": "User-agent: *\n" + "# padding\n" * 52000}, 1,
+         ["ROBOTS_TOO_LARGE"])
+    case("broken sitemap XML", {"index.html": page, "sitemap.xml": "<urlset>"}, 1, ["SITEMAP_INVALID_XML"])
+    case("unexpected sitemap root", {"index.html": page, "sitemap.xml": "<feed/>"}, 1, ["SITEMAP_ROOT"])
+    case("sitemap without namespace", {"index.html": page, "sitemap.xml": f"<urlset><url><loc>{base}</loc></url></urlset>"},
+         0, ["SITEMAP_NAMESPACE"])
+    case("empty sitemap", {"index.html": page, "sitemap.xml": f'<urlset xmlns="{namespace}"/>'}, 0, ["SITEMAP_EMPTY"])
+    case("relative sitemap entry", {"index.html": page, "sitemap.xml": f'<urlset xmlns="{namespace}"><url><loc>/a</loc></url></urlset>'},
+         1, ["SITEMAP_RELATIVE_LOC"])
+    entry = f"<url><loc>{base}</loc></url>"
+    case("sitemap entry limit", {"index.html": page, "sitemap.xml": f'<urlset xmlns="{namespace}">{entry * 50001}</urlset>'},
+         1, ["SITEMAP_URL_LIMIT"], ["SITEMAP_TOO_LARGE"])
+    case("sitemap size limit", {"index.html": page, "sitemap.xml": " " * (50 * 1024 ** 2 + 1)}, 1, ["SITEMAP_TOO_LARGE"])
+
     # Exercise optional evidence tools offline, without account access or network.
     def evidence_case(name, script, args, expected, check):
         nonlocal tests
         tests += 1
+        tally[script] += 1
         cmd = [sys.executable, str(SKILL_ROOT / "scripts" / script)] + [str(a) for a in args]
         run = subprocess.run(cmd, capture_output=True, encoding="utf-8", timeout=20)
         try:
+            if script == "seo_audit.py" and run.stdout.startswith("{"):
+                report = json.loads(run.stdout)
+                triggered.update(f["code"] for f in report.get("findings", report.get("groups", ())))
             if run.returncode != expected or "Traceback" in run.stderr or not check(run):
                 errors.append(f"{name} returned {run.returncode}: {run.stderr[-150:]}")
         except (ValueError, KeyError, TypeError, IndexError):
@@ -783,16 +862,32 @@ def main() -> int:
         evidence_case("lowercase doctype feed", "check_updates.py", feed_args, 2,
                       lambda r: "unavailable" in json.loads(r.stdout)["feeds"]["search"])
         a.write_text("not XML", encoding="utf-8")
+        evidence_case("unsupported target", "seo_audit.py", [a, "--json"], 2,
+                      lambda r: json.loads(r.stdout)["findings"][0]["code"] == "INVALID_TARGET")
+        broken_root = tmp / "legacy encoding"
+        broken_root.mkdir()
+        (broken_root / "index.html").write_text(page, encoding="utf-8")
+        (broken_root / "robots.txt").write_bytes(b"User-agent: *\n# caf\xe9\n")
+        evidence_case("undecodable robots", "seo_audit.py", [broken_root, "--json"], 2,
+                      lambda r: any(f["code"] == "ROOT_READ_ERROR" for f in json.loads(r.stdout)["findings"]))
         evidence_case("bad feed", "check_updates.py", feed_args, 2,
                       lambda r: "unavailable" in json.loads(r.stdout)["feeds"]["search"])
     with pool:
         for item in pending_cases:
             item.result()  # Surface timeouts and unexpected exceptions.
+    # A finding nobody has ever triggered is untested. Require one case for every code in the auditor.
+    declared = finding_codes(audit.read_text(encoding="utf-8"))
+    for code in sorted(declared - triggered):
+        errors.append(f"No offline case triggers {code}")
+    for code in sorted(triggered - declared):
+        errors.append(f"Finding code {code} is missing from the source scan")
     if errors:
         print("VALIDATION FAILED")
         print("\n".join(errors))
         return 1
-    print(f"PASS — {len(authored_md)} guides, {len(sources)} sources, {link_count} local links, {citations} line citations, templates and {tests} offline audit cases")
+    print(f"PASS — {len(authored_md)} guides, {len(sources)} sources, {link_count} local links, {citations} line citations, templates and {tests} offline cases")
+    print("Cases " + ", ".join(f"{name} {count}" for name, count in sorted(tally.items()))
+          + f". All {len(declared)} finding codes triggered")
     return 0
 
 

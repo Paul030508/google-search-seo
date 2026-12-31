@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 452" role="img" aria-labelledby="t d">
+  <title id="t">One tag, two verdicts</title>
+  <desc id="d">pricing/index.html and preview/index.html carry the same noindex tag. Pricing should be found in search, so the check reports PUBLIC_NOINDEX and asks to remove the tag. The preview should stay out, so the check reports EXPECTED_NOINDEX and keeps it.</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #fff }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace }
+    .label { font-size: 19px; fill: #a9c4bc }
+    .cell { font-size: 23px }
+    .code { font-size: 21px; font-weight: 600 }
+  </style>
+  <rect width="1200" height="452" rx="20" fill="#143a33"/>
+  <g transform="translate(48 40)" fill="none" stroke="#e8ff9a" stroke-width="5" stroke-linecap="round">
+    <circle cx="22" cy="22" r="18"/><path d="M34 35l14 14M14 22l6 6 12-13"/>
+  </g>
+  <text x="122" y="76" font-size="38" font-weight="700">Same tag. Two goals. Two verdicts.</text>
+
+  <text class="label" x="48" y="146">Page in your build</text>
+  <text class="label" x="356" y="146">Tag found</text>
+  <text class="label" x="560" y="146">Your goal</text>
+  <text class="label" x="826" y="146">What the check reports</text>
+  <path d="M48 164H1152M48 296H1152" stroke="#3d6459" stroke-width="2"/>
+
+  <text class="cell mono" x="48" y="238">pricing/</text>
+  <rect x="348" y="207" width="124" height="44" rx="8" fill="#244f45"/>
+  <text class="code mono" x="410" y="236" text-anchor="middle">noindex</text>
+  <text class="cell" x="560" y="238">Show in search</text>
+  <text class="code mono" x="826" y="222" style="fill:#ffb199">PUBLIC_NOINDEX</text>
+  <text class="cell" x="826" y="258">Remove the tag, then retest</text>
+
+  <text class="cell mono" x="48" y="370">preview/</text>
+  <rect x="348" y="339" width="124" height="44" rx="8" fill="#244f45"/>
+  <text class="code mono" x="410" y="368" text-anchor="middle">noindex</text>
+  <text class="cell" x="560" y="370">Keep out of search</text>
+  <text class="code mono" x="826" y="354" style="fill:#e8ff9a">EXPECTED_NOINDEX</text>
+  <text class="cell" x="826" y="390">Correct, leave it alone</text>
+</svg>

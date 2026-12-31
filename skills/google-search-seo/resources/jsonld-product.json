@@ -1,17 +1,17 @@
 {
   "@context": "https://schema.org",
   "@type": "Product",
-  "name": "Produktname",
-  "image": ["https://example.com/img/produkt.jpg"],
-  "description": "Sachliche Beschreibung, die auch auf der Seite steht.",
+  "name": "Product name",
+  "image": ["https://example.com/img/product.jpg"],
+  "description": "Factual description that also appears on the page.",
   "sku": "REPLACE_WITH_REAL_SKU",
   "brand": {
     "@type": "Brand",
-    "name": "Marke"
+    "name": "Brand"
   },
   "offers": {
     "@type": "Offer",
-    "url": "https://example.com/produkt/",
+    "url": "https://example.com/product/",
     "price": "REPLACE_WITH_VERIFIED_PRICE",
     "priceCurrency": "EUR",
     "availability": "REPLACE_WITH_CURRENT_AVAILABILITY",

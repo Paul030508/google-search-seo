@@ -3,7 +3,7 @@
 
 User-agent: *
 Allow: /
-# Disallow: /intern/
+# Disallow: /internal/
 
 # Optional: restrict covered AI foundation-model training & non-Search grounding
 # without affecting Google Search inclusion (see references/controls.md, G076):

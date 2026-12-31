@@ -1,13 +1,13 @@
 {
   "name": "google-search-seo",
-  "version": "8.2.3",
-  "description": "Check which pages a release excludes from search and compare clicks in Search Console exports.",
+  "version": "8.3.0",
+  "description": "Audit a site before release, explain lost Google clicks from Search Console exports, and research or extract web content with sources.",
   "author": {
-    "name": "Paul030508",
+    "name": "Paul Gottschalk",
     "url": "https://github.com/Paul030508"
   },
   "repository": "https://github.com/Paul030508/google-search-seo",
-  "license": "MIT",
+  "license": "LicenseRef-PolyForm-Shield-1.0.0",
   "keywords": [
     "seo",
     "google-search",

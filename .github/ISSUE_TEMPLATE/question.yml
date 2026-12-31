@@ -1,0 +1,17 @@
+name: Ask a question
+description: Help with installation, results, contributing or licensing.
+title: "[Question] "
+labels: ["question"]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Your question
+      description: Mention what you have tried. Issues are public, so leave out private data and confidential business details.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment, if relevant
+      placeholder: 8.3.0, Claude.ai

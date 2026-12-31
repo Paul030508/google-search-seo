@@ -1,0 +1,26 @@
+name: Outdated Google guidance
+description: Google changed a rule, or the skill describes one incorrectly.
+title: "[Guidance] "
+labels: ["documentation"]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Official Google page
+      placeholder: https://developers.google.com/search/docs/...
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: What does Google say now, and what does the skill say?
+      description: Quote the short passage and name the file or source ID, for example G163.
+    validations:
+      required: true
+  - type: input
+    id: date
+    attributes:
+      label: When did you read the Google page?
+      placeholder: "2027-01-15"
+    validations:
+      required: true

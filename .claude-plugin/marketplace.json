@@ -1,14 +1,14 @@
 {
   "name": "google-search-seo",
-  "description": "Check which pages a release excludes from search and compare clicks in Search Console exports.",
+  "description": "Audit a site before release, explain lost Google clicks from Search Console exports, and research or extract web content with sources.",
   "owner": {
-    "name": "Paul030508"
+    "name": "Paul Gottschalk"
   },
   "plugins": [
     {
       "name": "google-search-seo",
       "source": "./",
-      "description": "Check which pages a release excludes from search and compare clicks in Search Console exports."
+      "description": "Audit a site before release, explain lost Google clicks from Search Console exports, and research or extract web content with sources."
     }
   ]
 }

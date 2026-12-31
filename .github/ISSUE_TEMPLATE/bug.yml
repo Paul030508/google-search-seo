@@ -1,29 +1,53 @@
-name: Report a false positive or bug
-description: Help reproduce a result with a small, fictional example.
+name: Wrong or missing finding, or a crash
+description: A false positive, a missed problem, a wrong calculation or a tool that stops.
 title: "[Bug] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: Use synthetic data only. Report security issues through the Security tab. Deutsch ist willkommen.
-  - type: input
-    id: version
+      value: Please use invented data only. Report security problems through the Security tab instead.
+  - type: dropdown
+    id: kind
     attributes:
-      label: Skill version and environment
-      placeholder: "Release tag, Python version, OS, Claude.ai or Claude Code"
+      label: What went wrong?
+      options:
+        - A finding that should not be there (false positive)
+        - A problem that was not found
+        - A wrong number in the export comparison
+        - An error message or crash
+        - Installation or upload failed
+        - Something else
     validations:
       required: true
   - type: textarea
     id: example
     attributes:
-      label: Minimal reproduction
-      description: Include the prompt or command and only the relevant fictional HTML or CSV rows.
+      label: Smallest example that shows it
+      description: The prompt or command, plus only the relevant HTML or CSV rows.
+      placeholder: |
+        python3 skills/google-search-seo/scripts/seo_audit.py page.html --json
+
+        <head><meta name="robots" content="noindex"></head>
     validations:
       required: true
   - type: textarea
     id: result
     attributes:
-      label: Actual and expected results
-      description: Which page should be public or excluded? Which warning or calculation was unexpected?
+      label: What happened, and what did you expect?
+      description: If it matters, say whether the page should be public or excluded.
     validations:
       required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version and environment
+      placeholder: 8.3.0, Claude Code on macOS, Python 3.12
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: The example contains no customer data, real queries, private URLs or credentials.
+          required: true

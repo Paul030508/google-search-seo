@@ -1,15 +1,16 @@
 {
   "@context": "https://schema.org",
   "@type": "LocalBusiness",
-  "name": "Musterbetrieb GmbH",
+  "name": "Example Business",
   "url": "https://example.com/",
-  "telephone": "+49-0000-000000",
+  "telephone": "+1-000-000-0000",
   "address": {
     "@type": "PostalAddress",
-    "streetAddress": "Musterstraße 1",
-    "postalCode": "96450",
-    "addressLocality": "Coburg",
-    "addressCountry": "DE"
+    "streetAddress": "123 Example Street",
+    "postalCode": "10001",
+    "addressLocality": "New York",
+    "addressRegion": "NY",
+    "addressCountry": "US"
   },
   "openingHoursSpecification": [
     {
