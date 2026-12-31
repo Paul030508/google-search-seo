@@ -1031,7 +1031,7 @@ def review(target, base, gsc=None, limit=12):
     teaser_prices({u: pages[u] for u in public if u in pages}, note)
     contact_links(pages, note)
     import site_checks  # It uses claim_check.py, which itself reads pages with this module.
-    site_checks.run(pages, resolve, facts, incoming, alike, dict(terms=terms, translated=translated, utility=UTILITY, archive=ARCHIVE), note)
+    site_checks.run(pages, resolve, facts, incoming, alike, dict(terms=terms, stem=stem, translated=translated, utility=UTILITY, archive=ARCHIVE), note)
 
     def works(page, link):
         address, target, _ = resolve(page["url"], page["parser"].base, link["href"])

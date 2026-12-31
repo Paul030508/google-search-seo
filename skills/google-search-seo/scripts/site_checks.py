@@ -628,7 +628,12 @@ def check_words(site, note):
 
 def check_rivals(site, note):
     """Two guides in one folder that answer the same question in other words. Site_review.py finds those with equal words."""
-    terms, folders = site.tools["terms"], defaultdict(list)
+    stem, folders = site.tools["stem"], defaultdict(list)
+
+    def key(url, text):
+        """Only the little words of the page's own language go. “Pour” is one in French, but not in “pour over coffee”."""
+        little = LANGUAGES.get(site.pages[url]["speaks"] or (site.pages[url]["parser"].lang or "en")[:2], LANGUAGES["en"])
+        return [stem(w) for w in plain(text).split() if len(w) > 2 and w not in little]
     for url in site.public:
         page = site.pages[url]
         parts = [x for x in urlsplit(url).path.split("/") if x]
@@ -638,7 +643,8 @@ def check_rivals(site, note):
     for urls in folders.values():
         if not 2 <= len(urls) <= 400:
             continue
-        core = {u: set(terms(ORNAMENT.sub(" ", site.pages[u]["h1"]))) for u in urls}
+        core = {u: set(key(u, ORNAMENT.sub(" ", site.pages[u]["h1"]))) for u in urls}
+        body = {u: Counter(key(u, site.pages[u]["body"])) for u in urls}
         held = Counter(t for topic in core.values() for t in topic)
         weight = {t: math.log(1 + len(urls) / n) for t, n in held.items()}
         for i, a in enumerate(urls):
@@ -646,14 +652,12 @@ def check_rivals(site, note):
                 both, every = core[a] & core[b], core[a] | core[b]
                 if len(both) < 2 or min(held[t] for t in both) > 3 or re.findall(r"\d+", site.pages[a]["h1"]) != re.findall(r"\d+", site.pages[b]["h1"]):
                     continue
-                if not (core[a] <= core[b] or core[b] <= core[a]) or sum(weight[t] for t in both) < 0.3 * sum(weight[t] for t in every):
+                if not (core[a] <= core[b] or core[b] <= core[a]) or sum(weight[t] for t in both) < 0.5 * sum(weight[t] for t in every):
                     continue
-                one, two = (Counter(t for t in site.pages[u]["terms"].elements()) for u in (a, b))
+                one, two = body[a], body[b]
                 near = sum(one[t] * two[t] for t in one) / math.sqrt(sum(v * v for v in one.values()) * sum(v * v for v in two.values()) or 1)
-                import os
-                if os.environ.get("DBG"): print("DBG", a, b, both, every, round(sum(weight[t] for t in both)/sum(weight[t] for t in every),2), round(near,2))
                 if near >= 0.55 and not site.tools["translated"](site.pages[a], site.pages[b]) and site.alike.get(a, -1) != site.alike.get(b, -2):
-                    note("SAME_QUESTION", a, f"“{site.pages[a]['h1'][:60]}” and “{site.pages[b]['h1'][:60]}” ({site.path(b)}) share the topic “{' '.join(sorted(both))}”")
+                    note("SAME_QUESTION", a, f"“{site.pages[a]['h1'][:60]}” and “{site.pages[b]['h1'][:60]}” ({site.path(b)}) read like one question")
 
 
 def check_languages(site, note):

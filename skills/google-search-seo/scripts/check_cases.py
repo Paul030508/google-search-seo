@@ -180,6 +180,9 @@ def cases():
               "blog/reduce-noise/": page("Compressor noise: a guide for beginners", "<p>Compressor noise comes from the motor, the intake and the frame. A hood can reduce the noise by half. Keep the compressor away from walls, because walls reflect noise. "
                                          "A second intake filter costs 30 pounds and makes the compressor quieter at once. Noise also falls with lower speed, so choose a larger compressor that runs slowly.</p>"),
               "blog/winter/": page("Preparing hoses for frost", f"<p>{FILL}</p>" + FACT)}
+    # “Pour” is a little word in French only.
+    pour = {u: t.replace("compressor", "pour").replace("Compressor", "Pour").replace("noise", "coffee").replace("Noise", "Coffee") for u, t in rivals.items()}
+    yield "topic word that is a stop word elsewhere", pour, {}, {"SAME_QUESTION": "blog/compressor-noise-guide/"}, None
     yield "two guides for one question", rivals, {}, {"SAME_QUESTION": "blog/compressor-noise-guide/"}, None
 
 

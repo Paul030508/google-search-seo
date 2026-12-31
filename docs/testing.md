@@ -10,13 +10,13 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 868 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 869 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
 | `site_review.py` | 86 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, prices that differ between card, page and markup, phone links that dial another number, link suggestions, before and after comparison, damaged copies, language versions, error pages |
-| `site_checks.py` | 86 | Canonicals into redirects, soft 404, redirect chains, sitemap dates, blocked files, text written by scripts, markup against page, copied descriptions, contradicting facts, each with a harmless twin where a false alarm is likely |
+| `site_checks.py` | 87 | Canonicals into redirects, soft 404, redirect chains, sitemap dates, blocked files, text written by scripts, markup against page, copied descriptions, contradicting facts, each with a harmless twin where a false alarm is likely |
 | `keyword_map.py` | 12 | Keyword Planner files in UTF-16, ranges and thousands in two notations, topics, matching pages, no formulas in the output |
 | `seo_report.py` | 5 | Escaped content, notes for unknown findings, no overwriting, Markdown |
 | `link_profile.py` | 3 | Dead, redirected and closed targets, Search Console export, unusable files |
