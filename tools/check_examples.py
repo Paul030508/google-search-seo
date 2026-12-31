@@ -26,6 +26,29 @@ def audit(target, status):
                   "--summary", status=status)
 
 
+def check_return_links(site, broken, reported):
+    """Remove one language link and expect the warning on the page that still points there."""
+    def warnings(matched):
+        result = invoke("seo_audit.py", site, "--base-url", "https://example.com/", "--summary")
+        assert result["coverage"]["alternate_pages_matched"] == matched
+        return result["groups"]
+
+    page = site / broken / "index.html"
+    complete = page.read_text(encoding="utf-8")
+    link = f'<link rel="alternate" hreflang="{reported}" href="https://example.com/{reported}/">'
+    assert complete.count(link) == 1
+    assert warnings(matched=4) == []
+
+    page.write_text(complete.replace(link, ""), encoding="utf-8")
+    [warning] = warnings(matched=3)
+    assert warning["code"] == "HREFLANG_RETURN" and warning["occurrences"] == 1
+    assert warning["examples"][0]["file"] == f"{reported}/index.html"
+    assert f"{broken}/index.html" in warning["examples"][0]["message"]
+
+    page.write_text(complete, encoding="utf-8")
+    assert warnings(matched=4) == []
+
+
 with tempfile.TemporaryDirectory() as tmp:
     site = Path(tmp) / "site"
     shutil.copytree(ROOT / "examples/site", site)
@@ -54,18 +77,8 @@ with tempfile.TemporaryDirectory() as tmp:
 
     paired = Path(tmp) / "language examples"
     shutil.copytree(ROOT / "examples/hreflang", paired)
-    english = paired / "en/index.html"
-    original = english.read_text(encoding="utf-8")
-    link = '<link rel="alternate" hreflang="de" href="https://example.com/de/">'
-    assert original.count(link) == 1
-    for omit in (False, True, False):
-        english.write_text(original.replace(link, "") if omit else original, encoding="utf-8")
-        check = invoke("seo_audit.py", paired, "--base-url", "https://example.com/", "--summary")
-        assert check["coverage"]["alternate_pages_matched"] == (3 if omit else 4)
-        assert [g["code"] for g in check["groups"]] == (["HREFLANG_RETURN"] if omit else [])
-        if omit:
-            finding = check["groups"][0]["examples"][0]
-            assert finding["file"] == "de/index.html" and "en/index.html" in finding["message"]
+    check_return_links(paired, broken="en", reported="de")
+    check_return_links(paired, broken="de", reported="en")
 
 report = invoke("gsc_compare.py", "examples/traffic/before.csv", "examples/traffic/after.csv")
 assert report["exported"]["click_change"] == -85 and report["matched"]["click_change"] == 4
