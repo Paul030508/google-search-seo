@@ -68,6 +68,44 @@ jobs:
           python ./skills/google-search-seo/scripts/connection_cases.py
           exit $LASTEXITCODE
 
+  # Run the published action from this checkout: a clean build passes, a careless one stops.
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Clean build
+        uses: ./
+        with:
+          path: examples/makeover/after
+          base-url: https://example.com/
+          lock: examples/guard/seo.lock.json
+      - name: Build with three mistakes
+        id: broken
+        continue-on-error: true
+        uses: ./
+        with:
+          path: examples/guard/build
+          base-url: https://example.com/
+          lock: examples/guard/seo.lock.json
+      - name: Accepted changes
+        uses: ./
+        with:
+          path: examples/guard/build
+          base-url: https://example.com/
+          lock: examples/guard/seo.lock.json
+          allow: |
+            NOINDEX_ADDED:/guides/*
+            CANONICAL_AWAY:/services/
+            PAGE_LOST:/compressor-rental/
+      - name: The careless build must have failed
+        env:
+          OUTCOME: ${{ steps.broken.outcome }}
+        run: test "$OUTCOME" = failure
+
   browser:
     name: Browser inspector
     runs-on: ubuntu-24.04
@@ -87,7 +125,7 @@ jobs:
   all:
     name: All checks
     if: always()
-    needs: [validate, windows, browser]
+    needs: [validate, windows, action, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions: {}

@@ -2,6 +2,8 @@
 
 **Handbook procedure.** Before proposing a launch or change, record affected hosts and URLs, desired public state, authorizations, baseline responses, example pages and metrics. For deployment identify a rollback option and a stop condition such as new public 5xx responses or unintended exclusions. Do not mix unrelated changes into the release.
 
+**Compare before the switch.** With both versions as builds or crawl folders, run the [guard](guard.md): `seo_guard.py NEW --base-url https://example.com/ --against OLD --redirects redirects.csv`. It lists every old public address that ends nowhere, on an excluded page or on a page that lost its text, markup or language links.
+
 ## Which change is happening?
 
 ### Same URLs, new host or CDN · G060, G063, G078–G079, G108, G180

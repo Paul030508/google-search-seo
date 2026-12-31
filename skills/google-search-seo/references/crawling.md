@@ -2,7 +2,7 @@
 
 ## Localize the failure · G034, G056–G060, G078–G079, G131, G162
 
-Collect the exact URL, intended crawler, time window, Page Indexing and Crawl Stats evidence, URL Inspection result and available server or CDN logs. G056 cautions that Search Console lacks crawl history filterable by individual URL or path. Use verified log requests for that history. Identify whether the failing request is for robots.txt, a document, a redirect target or a rendering resource. A successful visit in a signed-in browser establishes little about Googlebot.
+Collect the exact URL, intended crawler, time window, Page Indexing and Crawl Stats evidence, URL Inspection result and available server or CDN logs. G056 cautions that Search Console lacks crawl history filterable by individual URL or path. Use verified log requests for that history. [log_review.py](../scripts/log_review.py) reads the logs and separates real from fake Googlebot ([how to use it](scale.md)). Identify whether the failing request is for robots.txt, a document, a redirect target or a rendering resource. A successful visit in a signed-in browser establishes little about Googlebot.
 
 1. If no server response exists, distinguish DNS lookup failure, connection reset, timeout and network or firewall rejection from an HTTP error. Compare host availability, DNS changes and logs. Inspect origin versus CDN behavior. G079 discusses propagation after recent DNS changes. Avoid inferring that a missing log entry proves the URL is unknown.
 2. Check the exact origin's robots.txt using the branches below. Separately check resources on other hosts. Confirm the requester before treating a log entry as Googlebot.

@@ -13,6 +13,7 @@ import json
 import os
 import re
 import stat
+import signal
 import sys
 import zipfile
 import zlib
@@ -1143,4 +1144,6 @@ def run(args, stack):
 
 
 if __name__ == "__main__":
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # End quietly in “| head”.
     raise SystemExit(main())

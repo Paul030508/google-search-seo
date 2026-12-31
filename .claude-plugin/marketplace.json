@@ -1,6 +1,6 @@
 {
   "name": "google-search-seo",
-  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Connects Search Console, explains lost clicks and checks releases.",
+  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Stops releases that would remove pages from Google. Connects Search Console.",
   "owner": {
     "name": "Paul Gottschalk"
   },
@@ -8,7 +8,7 @@
     {
       "name": "google-search-seo",
       "source": "./",
-      "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Connects Search Console, explains lost clicks and checks releases."
+      "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Stops releases that would remove pages from Google. Connects Search Console."
     }
   ]
 }

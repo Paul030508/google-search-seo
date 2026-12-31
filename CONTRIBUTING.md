@@ -36,6 +36,7 @@ Never post customer data, property URLs, real queries or credentials. Report vul
 | If you change | Also do this |
 | --- | --- |
 | A check in `scripts/` | Add a case to [validate_skill.py](skills/google-search-seo/scripts/validate_skill.py) that fails without your change, and a similar one that must stay clean. A finding code without a test fails the build. |
+| `seo_guard.py` | Add both cases to [guard_cases.py](skills/google-search-seo/scripts/guard_cases.py). If the output changes, save it again as `examples/guard/output.txt` and run `python3 tools/render_terminal.py`. |
 | SEO guidance | Link the official Google page and say when you read it. |
 | Files under `skills/` | Stage new files before running `package.py`. The ZIP contains tracked files only. |
 | `inspect_preview.cjs` | Run `node skills/google-search-seo/scripts/inspect_preview.cjs --self-test` with Playwright and Chromium installed. |

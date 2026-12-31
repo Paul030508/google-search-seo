@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 640" role="img" aria-labelledby="t d">
+  <title id="t">SEO guard stops a build</title>
+  <desc id="d">BLOCKED: 6 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1. Real output for the example in examples/guard.</desc>
+  <style>
+    text { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 17.5px; fill: #b9cdc6; white-space: pre }
+    .strong { fill: #fff }
+    .bad { fill: #ff9b8a; font-weight: 700 }
+    .code { fill: #ffd08a; font-weight: 700 }
+    .fix { fill: #9fe0b8 }
+    .path { fill: #fff }
+  </style>
+  <rect width="1200" height="640" rx="16" fill="#10251f"/>
+  <path d="M0 16a16 16 0 0 1 16-16h1168a16 16 0 0 1 16 16v36H0z" fill="#1b3a32"/>
+  <circle cx="30" cy="26" r="7" fill="#4d6f65"/><circle cx="54" cy="26" r="7" fill="#4d6f65"/><circle cx="78" cy="26" r="7" fill="#4d6f65"/>
+  <text x="600" y="32" text-anchor="middle">pull request, before merge</text>
+  <text x="40" y="104">$ python3 seo_guard.py build --base-url https://example.com/ --against seo.lock.json</text>
+  <text x="40" y="162"><tspan class="bad">BLOCKED:</tspan><tspan class="strong"> 6 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1.</tspan></text>
+  <text x="40" y="220"><tspan class="bad">BLOCKING</tspan></text>
+  <text x="40" y="249">  <tspan class="code">[NOINDEX_ADDED]</tspan><tspan class="strong"> All 4 pages in /guides/*. The page was open to Google and now carries noindex.</tspan></text>
+  <text x="40" y="278"><tspan class="fix">      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.</tspan></text>
+  <text x="40" y="307">      <tspan class="path">/guides/</tspan></text>
+  <text x="40" y="336">      <tspan class="path">/guides/compressor-noise/</tspan></text>
+  <text x="40" y="365">      <tspan class="path">/guides/compressor-size/</tspan></text>
+  <text x="40" y="394">  <tspan class="code">[CANONICAL_AWAY]</tspan><tspan class="strong"> 1 page. The canonical now names another address.</tspan></text>
+  <text x="40" y="423"><tspan class="fix">      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.</tspan></text>
+  <text x="40" y="452">      <tspan class="path">/services/</tspan>  → https://staging.example.com/services/</text>
+  <text x="40" y="481">  <tspan class="code">[PAGE_LOST]</tspan><tspan class="strong"> 1 page. The page is gone and nothing redirects its address.</tspan></text>
+  <text x="40" y="510"><tspan class="fix">      Fix: Restore the page, or redirect it to its real successor.</tspan></text>
+  <text x="40" y="539">      <tspan class="path">/compressor-rental/</tspan>  was “Compressor rental in Leeds from £65 a day | Miller”</text>
+  <text x="40" y="597">Intended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.</text>
+</svg>

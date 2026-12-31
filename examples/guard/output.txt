@@ -1,0 +1,16 @@
+BLOCKED: 6 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1.
+
+BLOCKING
+  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.
+      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.
+      /guides/
+      /guides/compressor-noise/
+      /guides/compressor-size/
+  [CANONICAL_AWAY] 1 page. The canonical now names another address.
+      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.
+      /services/  → https://staging.example.com/services/
+  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.
+      Fix: Restore the page, or redirect it to its real successor.
+      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”
+
+Intended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.

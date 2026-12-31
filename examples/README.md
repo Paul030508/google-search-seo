@@ -1,10 +1,11 @@
 # Running the examples
 
-Four small, invented cases that show what the checks report and why. To try two of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
+Five small, invented cases that show what the checks report and why. To try two of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
 
 | Example | Shows | Exit code |
 | --- | --- | --- |
 | [Site makeover](#a-whole-site-before-and-after) | An invented company site with 24 problems and its repaired version | 0 |
+| [Release guard](#a-release-that-breaks-something) | A new version of that site with three mistakes in six pages | 1, because the build must stop |
 | [Same tag, two goals](#windows) | A `noindex` that is wrong on one page and right on the other | 1, because a stated goal is violated |
 | [Missing hreflang link](#a-missing-hreflang-return-link) | A warning on the German page that is fixed in the English file | 0, because it is a warning |
 | [Search Console exports](#french-query-exports) | 85 clicks lost in the totals, four gained for the shared query | 0 |
@@ -56,6 +57,16 @@ python3 skills/google-search-seo/scripts/site_review.py examples/makeover/after 
 ```
 
 The comparison lists 64 findings before and none after. It keeps findings that disappeared because a page was merged apart from those that were repaired. [problems.json](makeover/problems.json) names each planted problem.
+
+## A release that breaks something
+
+[guard/build](guard/build/) is a later version of the repaired site. Someone renamed the rental page, copied a header rule from staging and left a staging address in one canonical. [seo.lock.json](guard/seo.lock.json) is the state before.
+
+```sh
+python3 skills/google-search-seo/scripts/seo_guard.py examples/guard/build --base-url https://example.com/ --against examples/guard/seo.lock.json
+```
+
+The [saved output](guard/output.txt) is compared with the real one on every change, and the picture in the README is drawn from it. The new title of the home page is not reported, because rewording is normal. Try the repair: write `/compressor-rental/ /compressor-hire/ 301` into a file named `_redirects` in the build, and the lost page disappears from the list.
 
 ## A missing hreflang return link
 

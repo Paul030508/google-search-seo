@@ -1,12 +1,15 @@
 """Verify the README examples, including a clean retest on a temporary copy."""
 import csv
 import json
+import os
 import re
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+
+import render_terminal
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = ROOT / "skills/google-search-seo/scripts"
@@ -107,6 +110,21 @@ assert len(planted) == 24
 assert [item["problem"] for item in planted if not seen_by_review(item)] == []
 assert sum(map(seen_by_audit, planted)) == 7
 assert repaired["plan"] == [] and repaired["link_suggestions"] == [] and repaired["comparison"]["new"] == {}
+
+# The guard example. Its saved output is what the README shows as a picture.
+guard = [sys.executable, str(TOOLS / "seo_guard.py")]
+example = ROOT / "examples/guard"
+done = subprocess.run([*guard, "build", "--base-url", site_url, "--against", "seo.lock.json"], capture_output=True, encoding="utf-8",
+                      cwd=example, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
+assert done.returncode == 1, done.stderr
+assert done.stdout == (example / "output.txt").read_text(encoding="utf-8"), "Save the new output as examples/guard/output.txt"
+assert render_terminal.draw() == render_terminal.TARGET.read_text(encoding="utf-8"), "Run tools/render_terminal.py"
+with tempfile.TemporaryDirectory() as tmp:
+    fresh = Path(tmp) / "lock.json"
+    clean = subprocess.run([*guard, "examples/makeover/after", "--base-url", site_url, "--against", "examples/guard/seo.lock.json", "--save", str(fresh)],
+                           capture_output=True, encoding="utf-8", cwd=ROOT, timeout=30)
+    assert clean.returncode == 0, clean.stderr
+    assert fresh.read_bytes() == (example / "seo.lock.json").read_bytes(), "The saved lock is outdated"
 
 report = invoke("gsc_compare.py", "examples/traffic/before.csv", "examples/traffic/after.csv")
 assert report["exported"]["click_change"] == -85 and report["matched"]["click_change"] == 4

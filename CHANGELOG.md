@@ -1,5 +1,18 @@
 # Changelog
 
+## 9.2.0
+
+What was repaired now stays repaired.
+
+- Add `seo_guard.py`, a snapshot test for SEO. It saves what Google can see on every page and blocks a build that loses pages, adds noindex, moves canonicals, empties pages or drops titles, links, hreflang or structured data. [Set-up and limits](skills/google-search-seo/references/guard.md)
+- The repository is now also a GitHub Action that runs the guard on pull requests.
+- Add `log_review.py`. It shows what Googlebot really requested, removes fakes with Google's address list and finds errors, wasted requests and pages never visited.
+- Add a [guide for large sites and shops](skills/google-search-seo/references/scale.md): rules per page type, filters, variants, sitemaps, logs, with dated observations from Apple, Samsung and Amazon.
+- Add a [benchmark on real documentation sites](docs/testing.md#seo-guard-on-real-documentation-sites), including the mistakes the guard does not see.
+- Site review: report markup prices that are not on the page, say in which folders a finding occurs, and give a concrete action for every code. Copies may now have 5,000 pages, and sites of 500 to 1,100 pages take under a minute instead of more than four.
+- Site review, repaired: main headings with nested elements were missed. Fewer false alarms for competing pages, link texts and link suggestions.
+- Shorter README. Details moved to [How it works](docs/how-it-works.md). The suite grew from 435 to 507 offline cases and from 128 to 150 finding codes.
+
 ## 9.1.0
 
 Claude can now work with your Google Search Console directly.

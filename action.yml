@@ -1,0 +1,44 @@
+name: SEO guard
+description: Fail a pull request that would make pages disappear from Google. Compares the built site with a saved snapshot.
+author: Paul Gottschalk
+branding:
+  icon: shield
+  color: green
+
+inputs:
+  path:
+    description: Folder with the built site, for example dist
+    required: true
+  base-url:
+    description: Public address of the site, for example https://example.com/
+    required: true
+  lock:
+    description: Snapshot saved with seo_guard.py --save, or a folder with the previous build
+    default: seo.lock.json
+  redirects:
+    description: vercel.json, a _redirects file or a CSV with from,to. A _redirects file inside the build is read by itself
+    default: ""
+  allow:
+    description: Deliberate changes, separated by spaces or line breaks, for example PAGE_LOST:/old/*
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Compare the build with the snapshot
+      shell: bash
+      # Inputs travel as environment variables, so that a value can never run as code.
+      env:
+        GUARD: ${{ github.action_path }}/skills/google-search-seo/scripts/seo_guard.py
+        SITE: ${{ inputs.path }}
+        BASE_URL: ${{ inputs.base-url }}
+        LOCK: ${{ inputs.lock }}
+        REDIRECTS: ${{ inputs.redirects }}
+        ALLOW: ${{ inputs.allow }}
+      run: |
+        set -f
+        options=()
+        if [ -n "$REDIRECTS" ]; then options+=(--redirects "$REDIRECTS"); fi
+        for rule in $ALLOW; do options+=("--allow=$rule"); done
+        python=$(command -v python3 || command -v python)
+        PYTHONUTF8=1 "$python" "$GUARD" "$SITE" --base-url "$BASE_URL" --against "$LOCK" --github ${options[@]+"${options[@]}"}

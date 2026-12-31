@@ -30,6 +30,9 @@ Once the rulesets are active, the older rule under **Settings → Branches** is 
 | Actions → General → Actions permissions | Actions created by GitHub only, pinned to a full commit hash | No third-party action can be added unnoticed |
 | General → Releases | Enable release immutability | Published files cannot be swapped |
 | Advanced Security | Private vulnerability reporting, Dependabot alerts, secret scanning with push protection | Private reports and early warnings |
+| About → Description | “Find what holds a website back on Google, fix it with Claude, and stop the next release from breaking it. Claude skill, GitHub Action, plain Python.” | First line people see in search and in shared links |
+| About → Website | `https://paul030508.github.io/google-search-seo/` | Leads to the demo |
+| About → Topics | Add `github-actions`, `technical-seo` and `seo-testing` | People find it by topic |
 | General → Social preview | Upload [docs/preview.png](preview.png) | A useful image when the link is shared |
 | Your account → Password and authentication | Two-factor authentication or a passkey | Whoever controls the account controls the project |
 
@@ -47,6 +50,6 @@ Expected are `deletion`, `non_fast_forward`, `pull_request` (twice) and `require
 
 1. Update the version in `SKILL.md` and `plugin.json` and add the changelog entry in a pull request.
 2. After the merge, run `python3 tools/package.py` on a clean checkout of `main`.
-3. Create the tag and release, and attach `google-search-seo.zip`, its `.sha256` file and `docs/index.html` as `seo-demo.html`.
+3. Create the tag and release soon after the merge, because the README shows the action with this version and the line works only once the tag exists. Attach `google-search-seo.zip`, its `.sha256` file and `docs/index.html` as `seo-demo.html`.
 
 The ZIP build is reproducible with the same Python version, so anyone can compare the checksum with their own build.

@@ -19,6 +19,8 @@ from pathlib import Path
 
 from connection_cases import run_connection_cases
 from growth_cases import run_cases
+from guard_cases import run_guard_cases
+from seo_guard import CHECKS
 from site_review import RULES
 
 SKILL_ROOT = Path(__file__).resolve().parent.parent
@@ -88,7 +90,8 @@ def main() -> int:
                  "scripts/check_updates.py", "scripts/gsc_compare.py", "scripts/site_crawl.py", "scripts/site_review.py",
                  "scripts/gsc_opportunities.py", "scripts/growth_cases.py", "references/evidence.md",
                  "references/connect.md", "scripts/search_console_server.py", "scripts/search_console.py",
-                 "scripts/google_client.py", "scripts/measure_effect.py", "scripts/connection_cases.py"):
+                 "scripts/google_client.py", "scripts/measure_effect.py", "scripts/connection_cases.py",
+                 "scripts/seo_guard.py", "scripts/log_review.py", "scripts/guard_cases.py", "references/scale.md", "references/guard.md"):
         if not (SKILL_ROOT / item).is_file():
             errors.append(f"Missing file: {item}")
     if errors:
@@ -893,9 +896,12 @@ def main() -> int:
     before = sum(tally.values())
     reviewed = run_cases(errors, tally)
     run_connection_cases(errors, tally)
+    guarded = run_guard_cases(errors, tally)
     tests += sum(tally.values()) - before
     for code in sorted(set(RULES) - reviewed):
         errors.append(f"No offline case triggers {code} in site_review.py")
+    for code in sorted(set(CHECKS) - guarded):
+        errors.append(f"No offline case triggers {code} in seo_guard.py")
     evidence = (SKILL_ROOT / "references/evidence.md").read_text(encoding="utf-8")
     for grade in sorted({rule[1] for rule in RULES.values()} - {"Google", "Practice"}):
         if f"## {grade} " not in evidence:
@@ -906,7 +912,7 @@ def main() -> int:
         return 1
     print(f"PASS — {len(authored_md)} guides, {len(sources)} sources, {link_count} local links, {citations} line citations, templates and {tests} offline cases")
     print("Cases " + ", ".join(f"{name} {count}" for name, count in sorted(tally.items()))
-          + f". All {len(declared) + len(RULES)} finding codes triggered")
+          + f". All {len(declared) + len(RULES) + len(CHECKS)} finding codes triggered")
     return 0
 
 
