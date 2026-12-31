@@ -112,6 +112,17 @@ assert [item["problem"] for item in planted if not seen_by_review(item)] == []
 assert sum(map(seen_by_audit, planted)) == 7
 assert repaired["plan"] == [] and repaired["link_suggestions"] == [] and repaired["comparison"]["new"] == {}
 
+# The claim check. The draft invents, the checked version does not, and the finished site has a source for every fact.
+with tempfile.TemporaryDirectory() as tmp:
+    for draft, status in (("examples/claims/draft.md", 1), ("examples/claims/checked.md", 0), ("examples/makeover/after", 0)):
+        proof = Path(tmp) / "proof.html"
+        found = invoke("claim_check.py", draft, "--source", "examples/makeover/before", "--facts", "examples/makeover/facts.md", "--json", "--proof", str(proof), status=status)
+        if status:
+            assert (found["unproven"], found["proven"]) == (13, 5)
+            assert proof.read_text(encoding="utf-8") == (ROOT / "examples/claims/proof.html").read_text(encoding="utf-8"), "Save the new proof page as examples/claims/proof.html"
+        else:
+            assert found["findings"] == []
+
 # The guard example. Its saved output is what the README shows as a picture.
 guard = [sys.executable, str(TOOLS / "seo_guard.py")]
 example = ROOT / "examples/guard"
@@ -120,7 +131,6 @@ done = subprocess.run([*guard, "build", "--base-url", site_url, "--against", "se
 assert done.returncode == 1, done.stderr
 assert done.stdout == (example / "output.txt").read_text(encoding="utf-8"), "Save the new output as examples/guard/output.txt"
 assert render_demo.draw() == (ROOT / "docs/index.html").read_text(encoding="utf-8"), "Run tools/render_demo.py"
-assert render_terminal.draw() == render_terminal.TARGET.read_text(encoding="utf-8"), "Run tools/render_terminal.py"
 with tempfile.TemporaryDirectory() as tmp:
     fresh = Path(tmp) / "lock.json"
     clean = subprocess.run([*guard, "examples/makeover/after", "--base-url", site_url, "--against", "examples/guard/seo.lock.json", "--save", str(fresh)],

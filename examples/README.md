@@ -1,10 +1,11 @@
 # Running the examples
 
-Five small, invented cases that show what the checks report and why. To try three of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
+Six small, invented cases that show what the checks report and why. To try four of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
 
 | Example | Shows | Exit code |
 | --- | --- | --- |
 | [Site makeover](#a-whole-site-before-and-after) | An invented company site with 24 problems and its repaired version | 0 |
+| [Invented facts](#a-draft-that-invents) | A fluent draft with 13 facts nobody confirmed, and a version in which every fact has a source | 1, because the text must not go out |
 | [Release guard](#a-release-that-breaks-something) | A new version of that site with three mistakes in six pages | 1, because the build must stop |
 | [Same tag, two goals](#windows) | A `noindex` that is wrong on one page and right on the other | 1, because a stated goal is violated |
 | [Missing hreflang link](#a-missing-hreflang-return-link) | A warning on the German page that is fixed in the English file | 0, because it is a warning |
@@ -57,6 +58,16 @@ python3 skills/google-search-seo/scripts/site_review.py examples/makeover/after 
 ```
 
 The comparison lists 64 findings before and none after. It keeps findings that disappeared because a page was merged apart from those that were repaired. [problems.json](makeover/problems.json) names each planted problem.
+
+## A draft that invents
+
+[draft.md](claims/draft.md) reads well and is full of inventions: a rating, a customer quote, a certificate, a guarantee, a study. Compare it with what the company really said, the [old pages](makeover/before/) and the [facts file](makeover/facts.md).
+
+```sh
+python3 skills/google-search-seo/scripts/claim_check.py examples/claims/draft.md --source examples/makeover/before --facts examples/makeover/facts.md --proof proof.html
+```
+
+13 of 18 facts have no source, and the exit code is 1. The [saved proof page](claims/proof.html) is compared with the real one on every change, and the [live demo](https://paul030508.github.io/google-search-seo/?demo=facts) shows it. [checked.md](claims/checked.md) says the same without inventions and passes.
 
 ## A release that breaks something
 

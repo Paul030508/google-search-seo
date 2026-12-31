@@ -18,7 +18,7 @@
 | Our experienced team will find the right solution. | Two technicians, both with a refrigeration licence. Sam has repaired compressors since 2014. |
 | Contact us for more information. | Report a fault: +44 113 496 0000, weekdays 7 am to 5 pm. Have the type plate ready. |
 
-All figures here are invented. Use only confirmed ones.
+All figures here are invented. Use only confirmed ones, and check the finished page with [claim_check.py](proof.md).
 
 ## Service page
 

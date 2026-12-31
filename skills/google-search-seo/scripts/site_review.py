@@ -12,6 +12,7 @@ import argparse
 from collections import Counter, defaultdict, deque
 import csv
 from difflib import SequenceMatcher
+from functools import lru_cache
 from html.parser import HTMLParser
 import json
 import math
@@ -106,6 +107,8 @@ RULES = {
     "NO_IDENTITY": (6, "Google", "Show who runs the site: a linked about, contact or imprint page with real details.", "Every page links to it."),
     "NO_AUTHOR": (6, "Google", "Name the author and why they know the subject, where readers would expect it.", "The article shows a byline."),
     "PRICE_NOT_VISIBLE": (6, "Google", "Show the same price in the delivered HTML and fill page and markup from one source.", "The price in the markup can be found in the page source as text."),
+    "CONTACT_LINK": (6, "Practice", "Make the link use the number or address that is shown.", "A tap opens exactly what the page shows."),
+    "PRICE_TEASER": (6, "Practice", "State the price of the linked page. Fill card and page from one source.", "Card and page show the same price."),
     "SCHEMA_CANDIDATE": (6, "Google", "Add the markup only if every value is visible on the page. Check the required fields first.", "Validate with the Rich Results Test."),
 }
 STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed", 6: "Trust and appearance"}
@@ -157,6 +160,7 @@ def words(text):
     return [w.casefold() for w in WORD.findall(unicodedata.normalize("NFC", text))]
 
 
+@lru_cache(maxsize=100_000)
 def stem(word):
     """Crude, consistent ending removal so that singular and plural meet. Good enough for matching, not for display."""
     for ending in ("ungen", "en", "er", "es", "s", "e", "n"):
@@ -207,6 +211,8 @@ class PageParser(HTMLParser):
         a = {k: (v or "") for k, v in attrs}
         if tag in BLOCKS:
             self.flush()
+            if self.anchor is not None:
+                self.anchor["text"].append(" ")  # A card around heading and price: “Pump repair from £90”.
             if tag == "p" or tag in {"li", "td", "th", "tr", "dd", "dt", "option"}:
                 self.close_open({"p"} if tag not in {"li"} else {"p", "li"}, until={"ul", "ol", "table", "div", "section"})
         if tag == "body":
@@ -781,6 +787,53 @@ def check_page(page, home, note):
         note("SCHEMA_CANDIDATE", url, "Organization and WebSite on the home page")
 
 
+PRICE_ASIDE = re.compile(r"\b(?:over|under|above|below|save|off|up to|saving|budget|discount|fine|über|unter|spar\w*|rabatt|bis zu|mindestbestellwert)\b", re.I)
+
+
+def contact_links(pages, note):
+    """The page shows one phone number or address, and a tap uses another."""
+    for url, page in pages.items():
+        for link in page["parser"].links:
+            scheme, _, where = link["href"].strip().partition(":")
+            if scheme.lower() == "mailto":
+                shown, goes = {m.lower() for m in re.findall(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", link["text"])}, unquote(where.split("?")[0]).strip().lower()
+                wrong = len(shown) == 1 and "@" in goes and "," not in goes and goes not in shown
+            elif scheme.lower() == "tel":
+                numbers = [re.sub(r"\D", "", m).lstrip("0") for m in re.findall(r"[+(]?\d[\d\s()./\-\u2010-\u2013]{5,}\d", link["text"].replace("(0)", ""))]
+                goes = re.sub(r"\D", "", re.split("[;,]", unquote(where).replace("(0)", ""))[0]).lstrip("0")
+                # A national number is the end of the international one. The link may leave out an extension such as “-0”.
+                extension = re.search(r"[\-\u2010-\u2013](\d{1,3})\D*$", link["text"])
+                numbers += [numbers[0][:-len(extension[1])]] if len(numbers) == 1 and extension else []
+                wrong = len(set(numbers)) in {1, 1 + bool(extension)} and min(len(numbers[-1]), len(goes)) >= 6 and not any(n in goes or goes in n for n in numbers)
+            else:
+                continue
+            if wrong:
+                note("CONTACT_LINK", url, f"“{link['text'][:70]}” opens {link['href'][:70]}")
+                break
+
+
+def teaser_prices(pages, note):
+    """A card says “from £189”, and the page behind it knows no such price."""
+    from claim_check import visible_prices  # Imported here, because claim_check itself uses this module.
+    shown = {}
+    for url, page in pages.items():
+        lone = {id(b["links"][0]): b["text"] for b in page["parser"].blocks if len(b["links"]) == 1}
+        said = {(link["href"], link["text"]): text for link in page["parser"].links for text in [lone.get(id(link), "")] if text}
+        for link in page["out"]:
+            target = link["target"]
+            text = next((t for t in (link["text"], said.get((link["href"], link["text"]), "")) if re.search(r"\d", t) and len(words(t)) <= 14), "")
+            if not text or not target or target == url or target not in pages or PRICE_ASIDE.search(text):
+                continue
+            offered = visible_prices([text])
+            if not offered:
+                continue
+            if target not in shown:
+                shown[target] = visible_prices(b["text"] for b in pages[target]["parser"].blocks if b["region"] != "chrome")
+            if shown[target] and not set(offered) & set(shown[target]) and offered[0].split()[0] in {p.split()[0] for p in shown[target]}:
+                note("PRICE_TEASER", url, f"“{text[:70]}” leads to {urlsplit(target).path}, which shows {', '.join(shown[target][:3])}")
+                break
+
+
 def markup_prices(blocks):
     """Prices a page states for its products in JSON-LD."""
     found, pending = set(), []
@@ -917,6 +970,9 @@ def review(target, base, gsc=None, limit=12):
             note("LINK_TO_REDIRECT", url, f"“{moved[0]['text'][:50] or moved[0]['href'][:50]}” ends at {moved[0]['address']}")
         if page["public"] and page["parser"].blocks:
             check_page(page, home, note)
+    teaser_prices({u: pages[u] for u in public if u in pages}, note)
+    contact_links(pages, note)
+
     def works(page, link):
         address, target, _ = resolve(page["url"], page["parser"].base, link["href"])
         return address and (target or link["external"] or (facts["kind"] == "crawl" and address not in facts["errors"]))
@@ -972,11 +1028,15 @@ def review(target, base, gsc=None, limit=12):
 def compare(old, new):
     """Which findings went away, stayed or appeared, counted by page and code."""
     def keys(report):
-        return {(item["code"], place) for item in report["plan"] for place in item["where"]}
-    if old.get("scope", {}).get("base_url") != new["scope"]["base_url"]:
+        return {(str(item["code"]), place) for item in report["plan"] for place in map(str, item["where"])}, {str(p["page"]) for p in report["pages"]}
+    try:
+        (before, pages_before), address = keys(old), old["scope"]["base_url"]
+    except (TypeError, KeyError, AttributeError):
+        raise ValueError("The file for --compare is no review saved with --save.") from None
+    if address != new["scope"]["base_url"]:
         raise ValueError("The earlier review belongs to another site.")
-    before, after = keys(old), keys(new)
-    gone_pages = {p["page"] for p in old["pages"]} - {p["page"] for p in new["pages"]}
+    after, pages_after = keys(new)
+    gone_pages = pages_before - pages_after
 
     def tally(items):
         return dict(sorted(Counter(code for code, _ in items).items()))
@@ -1035,7 +1095,7 @@ def main():
             result["comparison"] = compare(json.loads(args.compare.read_text(encoding="utf-8")), result)
         if args.save:
             args.save.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
-    except (OSError, ValueError, KeyError, csv.Error, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error,
+    except (OSError, ValueError, csv.Error, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error,
             subprocess.TimeoutExpired) as error:
         print(f"Review not completed: {error}", file=sys.stderr)
         return 2

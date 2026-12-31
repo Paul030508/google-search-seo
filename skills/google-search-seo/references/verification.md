@@ -10,6 +10,7 @@
 - [ ] **Test rendering.** Compare initial directives and rendered mobile text, media and anchors without interaction. Investigate blocked resources, failed requests, invalid head elements, missing deep links and JS-only removals of `noindex`. G089, G094–G098.
 - [ ] **Test URL selection.** Compare canonical annotation, selected canonical, internal links, pagination and sitemap. Test a valid locale pair in both directions and the default response if relevant. G087–G088, G152–G158.
 - [ ] **Test the user's task.** Verify the page supplies the answer, original evidence or promised function. Check authorship and dates against visible content, actual claims and any applicable editorial or spam constraints. G018, G035, G118, G151, G163.
+- [ ] **Trace every fact.** New or changed copy passes the [claim check](proof.md) without an open gap, and the owner has seen the result.
 - [ ] **Test presentation separately.** Validate the right feature and its required fields against visible facts. Check eligibility, access and preview settings independently. Separate syntax success, owner report status and observed display. G021, G026–G027, G038, G100, G129.
 - [ ] **Test scale and attribution.** For a move, verify a correctly mapped URL, a consolidated page and a truly removed URL where applicable. For a decline compare equal windows, surfaces and unaffected controls. Keep technical failures distinct from temporal correlations. G109, G116, G130.
 

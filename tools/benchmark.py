@@ -27,6 +27,7 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "skills/google-search-seo/scripts"))
 import seo_guard  # noqa: E402
+import site_review  # noqa: E402
 
 POOL = "https://archive.ubuntu.com/ubuntu/pool/main/"
 SITES = {  # name: (public address, folder inside the package, [(version, file, SHA-256)])
@@ -86,12 +87,32 @@ def in_head(text):
 
 
 def enrich(site, base, paths):
-    """These sites have no canonical, hreflang or structured data. Give the sample some, so that losing them can be tested."""
-    for path in paths:
+    """These sites have no canonical, hreflang, structured data or prices and hardly any images. Give the sample some, so that losing them can be tested."""
+    for number, path in enumerate(paths):
+        price = f"{149 + 10 * number}.90"
         url = f"https://{urlsplit(base).netloc}{path}"
         head = (f'<link rel="canonical" href="{url}"><link rel="alternate" hreflang="en" href="{url}"><link rel="alternate" hreflang="de" href="{url}?de">'
-                '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Article","headline":"x"}</script>')
+                '<script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"x","offers":{"@type":"Offer","price":"PRICE","priceCurrency":"EUR"}}</script>'.replace("PRICE", price))
+        file = page_file(site, base, path)
+        image = file.with_name(f"guard-{number}.png")
+        image.write_bytes(b"x")
+        text = f'<p>The printed handbook costs €{price} plus postage. <img src="{image.name}" alt="Handbook"></p>'
+        edit(file, lambda html: into_text(html, text))
         edit(page_file(site, base, path), lambda html: in_head(head)(re.sub(r"<link[^>]+rel=.?canonical[^>]*>", "", html, flags=re.I)))
+
+
+def into_text(html, addition):
+    """After a paragraph near the middle of the content, not in a menu or footer."""
+    ends = [m.end() for m in re.finditer(r"</p>|</h\d>|</li>|(?=<p\b)", html, re.I)]
+    for at in sorted(ends, key=lambda e: abs(e - ends[len(ends) // 2])):
+        fresh = html[:at] + addition + html[at:]
+        parser = site_review.PageParser()
+        parser.feed(fresh)
+        parser.flush()
+        region = "main" if any(b["region"] == "main" for b in parser.blocks) else "content"
+        if any("printed handbook costs" in b["text"] and b["region"] == region for b in parser.blocks) and any("guard-" in i["src"] and i["region"] == region for i in parser.images):
+            return fresh
+    raise AssertionError("No place in the content found")
 
 
 # Each defect returns the code that must be reported for every sampled page.
@@ -183,7 +204,50 @@ def unlinked(site, base, paths):
     return "LINKS_LOST"
 
 
+def retitle(site, base, paths, titles):
+    for p, title in zip(paths, titles):
+        edit(page_file(site, base, p), lambda html: re.sub(r"(<title[^>]*>).*?(</title>)", lambda m: m[1] + title + m[2], html, count=1, flags=re.S | re.I))
+
+
+def numbered_titles(site, base, paths):
+    retitle(site, base, paths, [f"Entry {number}" for number in range(len(paths))])
+    return "TITLES_COLLAPSED"
+
+
+def swapped_titles(site, base, paths):
+    """Every page gets the title of the next one, as after a list was sorted differently."""
+    titles = [re.search(r"<title[^>]*>(.*?)</title>", page_file(site, base, p).read_text(encoding="utf-8", errors="surrogateescape"), re.S | re.I)[1] for p in paths]
+    retitle(site, base, paths, titles[1:] + titles[:1])
+    return "TITLES_MIXED"
+
+
+def cents(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r"€(\d+)\.(\d\d)", r"€\1\2", html))
+    return "PRICE_BROKEN"
+
+
+def no_price(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r"€\d+\.\d\d", "€0.00", html))
+    return "PRICE_BROKEN"
+
+
+def old_markup(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r"€(\d+)\.90", r"€\1.50", html))
+    return "PRICE_CONFLICT"
+
+
+def lost_files(site, base, paths):
+    for file in site.rglob("guard-*.png"):
+        file.unlink()
+    return "IMAGE_BROKEN"
+
+
 DEFECTS = {
+    "titles numbered instead of named": numbered_titles, "titles assigned to the wrong pages": swapped_titles, "price a hundred times too high": cents, "price zero": no_price,
+    "structured data keeps the old price": old_markup, "image files missing from the build": lost_files,
     "noindex left in the layout": noindex, "noindex sent by a _headers file": header, "canonical points to staging": staging,
     "pages deleted without a redirect": deleted, "redirect to a missing page": bad_redirect, "text only after JavaScript": shell,
     "empty title": empty_title, "same title on every page": one_title, "structured data dropped": lost_markup,
@@ -244,24 +308,44 @@ def without_ending(site, base, paths):
         file.write_text(re.sub(r"""(<a\b[^>]*?\bhref=["']?(?![\w+.-]*:|//)[^"'\s>#?]+?)\.html(?=["'#?\s>])""", r"\1", text, flags=re.I), encoding="utf-8", errors="surrogateescape")
 
 
-HARMLESS = {"links written without .html": without_ending, "sentences added": wording, "titles reworded": new_titles, "new class names and asset versions": assets, "whitespace removed": whitespace,
+def new_prices(site, base, paths):
+    """Four percent more, in the text and in the markup."""
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r'(?<=€)\d+\.90|(?<="price":")\d+\.90', lambda m: f"{float(m[0]) * 1.04:.2f}", html))
+
+
+HARMLESS = {"prices raised by four percent": new_prices, "links written without .html": without_ending, "sentences added": wording, "titles reworded": new_titles, "new class names and asset versions": assets, "whitespace removed": whitespace,
             "pages moved with working redirects": moved, "cart and sorting blocked in robots.txt": private_rule, "new linked pages": new_pages}
 
 
 # Real mistakes that also happen on purpose. The guard mentions them without blocking.
 def wrong_fields(site, base, paths):
     for p in paths:
-        edit(page_file(site, base, p), lambda html: html.replace('"headline":"x"', '"headline":""'))
+        edit(page_file(site, base, p), lambda html: html.replace('"name":"x"', '"name":""'))
     return "SCHEMA_FIELD_LOST"
 
 
+MEANINGLESS = "Overview Welcome Untitled Information Details Content Article Document Start Main Default Sample Draft Placeholder Item Entry Record Element Node Post Section Chapter Topic Subject Text".split()
+
+
 def wrong_name(site, base, paths):
-    for number, p in enumerate(paths):
-        edit(page_file(site, base, p), lambda html: re.sub(r"(<title[^>]*>).*?(</title>)", rf"\1Entry {number}\2", html, count=1, flags=re.S | re.I))
+    retitle(site, base, paths, MEANINGLESS)
     return "TITLE_OFF_TOPIC"
 
 
-NOTED = {"field emptied inside structured data": wrong_fields, "title replaced by a meaningless but unique one": wrong_name}
+def wrong_numbers(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r">[^<>]*<", lambda m: re.sub(r"&#\w+;|\d", lambda d: d[0] if len(d[0]) > 1 else "7" if d[0] != "7" else "3", m[0]), html))
+    return "NUMBERS_CHANGED"
+
+
+def missing_images(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r"<img\b[^>]*>", "", html, flags=re.I))
+    return "IMAGES_LOST TEMPLATE_GAP"  # The second one if nearly all pages of the folder are hit.
+
+
+NOTED = {"field emptied inside structured data": wrong_fields, "title replaced by a meaningless word": wrong_name, "every digit in the text changed": wrong_numbers, "all images removed": missing_images}
 
 
 # What the guard is not built for. Measured as well, so that nobody has to guess.
@@ -275,17 +359,7 @@ def third_gone(site, base, paths):
         file.write_text(cut(text), encoding="utf-8", errors="surrogateescape")
 
 
-def wrong_numbers(site, base, paths):
-    for p in paths:
-        edit(page_file(site, base, p), lambda html: re.sub(r">[^<>]*<", lambda m: re.sub(r"\d", "7", m[0]), html) + "\n")
-
-
-def missing_images(site, base, paths):
-    for p in paths:
-        edit(page_file(site, base, p), lambda html: re.sub(r"<img\b[^>]*>", "", html, flags=re.I) + "\n")
-
-
-BLIND = {"every fourth paragraph removed": third_gone, "every digit in the text changed": wrong_numbers, "all images removed": missing_images}
+BLIND = {"every fourth paragraph removed": third_gone}
 
 
 def experiment(job):
@@ -304,7 +378,7 @@ def experiment(job):
     if kind == "not_covered":
         return kind, label, site_name, dict(pages=len(paths), found=len(set(paths) & {p for _, p, _ in found}))
     if kind in ("defects", "noted"):
-        return kind, label, site_name, dict(pages=len(paths), found=len(set(paths) & {p for c, p, _ in found if c == code}))
+        return kind, label, site_name, dict(pages=len(paths), found=len(set(paths) & {p for c, p, _ in found if c in code.split()}))
     return kind, label, site_name, dict(pages=len(before["pages"]), blocked=len(blocked), noted=len({p for _, p, _ in found} - blocked), examples=sorted(blocked)[:3])
 
 
@@ -348,6 +422,8 @@ def main():
             sample = draw.sample(usable, SAMPLE)
             enrich(path, base, sample)
             before = seo_guard.snapshot(path, base)[0]
+            for p in sample:
+                assert before["pages"][p].get("prices") and before["pages"][p].get("images_found"), f"{p}: the added price is not in the content"
             jobs += [("not_covered", label, name, path, base, sample, before) for label in BLIND]
             jobs += [("noted", label, name, path, base, sample, before) for label in NOTED]
             jobs += [("defects", label, name, path, base, sample, before) for label in DEFECTS]

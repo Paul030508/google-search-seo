@@ -10,13 +10,14 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 534 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 745 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
-| `site_review.py` | 70 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, markup prices that are not on the page, link suggestions, before and after comparison, damaged copies, language versions, error pages |
-| `seo_guard.py` | 67 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in five formats, collapsed titles, broken variables, address endings, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
+| `site_review.py` | 86 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, prices that differ between card, page and markup, phone links that dial another number, link suggestions, before and after comparison, damaged copies, language versions, error pages |
+| `claim_check.py` | 155 | Numbers in digits and words, units, currencies, dates, quotes, seals, promises, names, the same words without a fact, facts files with guesses, English and German |
+| `seo_guard.py` | 107 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in five formats, collapsed titles, broken variables, prices, images, changed numbers, address endings, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
 | `log_review.py` | 12 | Real and fake Googlebot, IPv6, several hosts, four log formats, errors, parameters, pages never requested, no visitor address in the output |
 | `site_crawl.py` | 18 | robots.txt, redirects, refusals, bot checks, rate limits, partial copies, a test server that names its public address, against a temporary local server |
 | `search_console_server.py` | 114 | Sign-in, expired access, refusals, lost answers, approval before every change, reports, the test for an effect, against an invented Google |
@@ -24,9 +25,19 @@ python3 tools/check_docs.py
 | `gsc_compare.py` | 46 | English, German and French headers, conflicting filters, missing rows, duplicate columns, damaged ZIPs |
 | `check_updates.py` | 16 | Feed dates, gaps in the history, unknown entries, damaged feeds |
 
-The auditor, the site review and the guard can report 156 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
+The auditor, the site review, the guard and the claim check can report 185 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
 
 The same run checks the skill itself: every local link, whether every guide is reachable from `SKILL.md`, the templates, and whether cited line numbers exist in the archived Google documents.
+
+## Damaged inputs
+
+`tools/fuzz.py` cuts, repeats and scrambles the files that the seven offline tools read, from HTML and lock files to logs, exports and redirect rules. A tool may report findings or refuse the file with a reason. An exception, a run over 20 seconds, a changed input or two answers for the same file count as a bug. 1,000 damaged inputs run on every change.
+
+```sh
+python3 tools/fuzz.py --rounds 5000 --seed 7
+```
+
+The first runs found real mistakes: a redirect rule with an odd placeholder and a foreign file given to `--compare` stopped the tools with a Python error, and a lock file with missing fields did so later. All are repaired. The last run before this version damaged 6,500 inputs without a problem.
 
 ## Search Console connection
 
@@ -43,7 +54,7 @@ All 114 cases talk to a stand-in for Google that runs on the same computer. Beyo
 
 ## SEO guard on real documentation sites
 
-`tools/benchmark.py` downloads seven Ubuntu packages with the published documentation of PostgreSQL, Python and SQLite, checks their SHA-256 and runs five tests. It needs Debian or Ubuntu, about 45 MB and a few minutes. [benchmark.json](benchmark.json) holds the full result.
+`tools/benchmark.py` downloads seven Ubuntu packages with the published documentation of PostgreSQL, Python and SQLite, checks their SHA-256 and runs five tests. It needs Debian or Ubuntu, about 45 MB and about ten minutes. [benchmark.json](benchmark.json) holds the full result.
 
 ```sh
 python3 tools/benchmark.py --check
@@ -64,6 +75,12 @@ All six were checked by hand and are real. The authors may well have wanted them
 
 | Mistake | Reported |
 | --- | ---: |
+| Titles numbered instead of named | 75 of 75 |
+| Titles assigned to the wrong pages | 75 of 75 |
+| Price a hundred times too high | 75 of 75 |
+| Price zero | 75 of 75 |
+| Structured data keeps the old price | 75 of 75 |
+| Image files missing from the build | 75 of 75 |
 | noindex in the layout | 75 of 75 |
 | noindex sent by a `_headers` file | 75 of 75 |
 | Canonical points to staging | 75 of 75 |
@@ -78,26 +95,26 @@ All six were checked by hand and are real. The authors may well have wanted them
 | Broken variable in the title | 75 of 75 |
 | All links to a page removed | 75 of 75 |
 
-The sites have no hreflang and hardly any structured data, so the test adds some to the drawn pages first.
+The sites have no hreflang, no prices and hardly any structured data, so the test adds some to the drawn pages first, together with one image.
 
-**3. Harmless edits.** Added sentences, reworded titles, new class names and file versions, removed whitespace, links written without `.html`, pages moved with a redirect, cart and sorting blocked in robots.txt, new linked pages. Each was applied to all three sites, 2,524 pages together. Blocked by mistake: 0.
+**3. Harmless edits.** Prices raised by four percent, added sentences, reworded titles, new class names and file versions, removed whitespace, links written without `.html`, pages moved with a redirect, cart and sorting blocked in robots.txt, new linked pages. Each was applied to all three sites, 2,524 pages together. Blocked by mistake: 0.
 
-**4. Mistakes that only bring a note.** Both also happen on purpose, so the guard mentions them and lets the build pass.
+**4. Mistakes that only bring a note.** They also happen on purpose, so the guard mentions them and lets the build pass.
 
 | Mistake | Mentioned |
 | --- | ---: |
 | Field emptied inside structured data | 75 of 75 |
-| Title replaced by a meaningless but unique one | 28 of 75 |
+| Title replaced by a meaningless but unique one | 74 of 75 |
+| Every digit in the text changed | 70 of 75 |
+| All images removed | 75 of 75 |
 
-The title is compared with the main heading. Where page and title never shared a word, or the page has no heading, nothing is said.
+In version 9.3.0 the last three stood at 28, 7 and 0. The title is now compared with heading, address and text. Changed numbers are noticed if the words around them stayed the same, so a price that changes together with its sentence passes.
 
-**5. Known gaps.** The guard is not built for these, and the numbers show it.
+**5. Known gap.** The guard is not built for this, and the number shows it.
 
 | Mistake | Noticed |
 | --- | ---: |
-| Every fourth paragraph removed | 65 of 75 |
-| Every digit in the text changed | 7 of 75 |
-| All images removed | 0 of 75 |
+| Every fourth paragraph removed | 67 of 75 |
 
 Missing paragraphs are noticed here because they are missing on 25 pages at once. On a single page they pass.
 
@@ -109,9 +126,48 @@ Missing paragraphs are noticed here because they are missing on 25 pages at once
 
 In the Next.js shop, three slips were then built in. A renamed data field put “undefined” into 12 titles, a wrong path went into 12 language links, and a setting changed how addresses end. All three were blocked. In the Astro site, a new style and a new site name in every title passed. Each mistake of the tools has an offline case now.
 
-**How to read this.** Mistakes, harmless edits and rules come from the same author. Tests 2 to 5 show that the guard does what it says. They do not show how often it is right on your site. All three sites are technical documentation. Shops and news sites, with prices, dates and stock that change daily, are not covered. During development the first run reported 74 of 75 removed links. The missing one was a mistake in the test, not in the guard: one link was written in a way the test did not remove. For version 9.3.0 the edit with links without `.html` was added. Its first run blocked 14 pages by mistake, because `/folder/index` was not understood as the folder. That is repaired.
+**How to read this.** Mistakes, harmless edits and rules come from the same author. Tests 2 to 5 show that the guard does what it says. They do not show how often it is right on your site. All three sites are technical documentation. Shops and news sites, with prices, dates and stock that change daily, are not covered. During development the first run reported 74 of 75 removed links. The missing one was a mistake in the test, not in the guard: one link was written in a way the test did not remove. For version 9.3.0 the edit with links without `.html` was added. Its first run blocked 14 pages by mistake, because `/folder/index` was not understood as the folder. For version 10.0.0 six mistakes with titles, prices and images were added. The first runs missed some of them, for example numbered titles on 25 of 75 pages. Those misses led to the present rules, so the table shows the state after repair.
 
 Superseded packages can disappear from the archive. Then `--check` stops at the download, and the stored result can no longer be repeated in full.
+
+## Claim check on real documentation sites
+
+`tools/benchmark_claims.py` uses the newest version of the same three sites. It takes existing sentences, changes or adds one fact and asks whether `claim_check.py` notices, with the original site as the source. [benchmark-claims.json](benchmark-claims.json) holds the full result.
+
+```sh
+python3 tools/benchmark_claims.py --check
+```
+
+**Invented or altered facts, 40 per site.** Reported means that the check fails.
+
+| Change | Reported |
+| --- | ---: |
+| Existing number changed by 10 to 60 percent | 117 of 120 |
+| The same, and the sentence cut in half | 54 of 120 |
+| Invented percentage | 118 of 120 |
+| Invented price | 120 of 120 |
+| Invented rating | 120 of 120 |
+| Invented customer quote | 120 of 120 |
+| Invented certificate | 120 of 120 |
+| Invented phone number | 120 of 120 |
+| Invented date | 120 of 120 |
+| “Studies show” without a link | 120 of 120 |
+| Invented guarantee | 120 of 120 |
+
+A number in half a sentence is hard, because it may well stand somewhere else in 500 to 1,100 pages. Another 61 of those 120 were listed as “known value in another context”.
+
+**The same facts, written differently.** Moved to another page, thousands with or without comma, units spelled out, sentences cut in half: 0 of 477 reported by mistake.
+
+**Sentences the rules had never met.** The tables above test forms the author knows. So 60 advertising sentences from other trades were written without looking at the rules. The check noticed 38. After repairs a second set of 50 followed, and it noticed 22. That showed that patterns alone are not enough, and led to the reading list of new statements. The third set was written after the last change to the rules and stays untouched in [claims-unseen.json](../tools/claims-unseen.json).
+
+| Third set | Sentences | Check fails | On the reading list | Unnoticed |
+| --- | ---: | ---: | ---: | ---: |
+| Invented statements | 40 | 15 | 20 | 5 |
+| General advice | 35 | 0 | 0 | 35 |
+
+One mistake in a pattern was repaired between writing and this result: it had switched the reading list off. After that only false alarms from the first two sets were worked on. The author wrote rules and sentences, in English and German. Read the row as “expect every eighth invention to slip through”, not as a guarantee. Other languages are covered for numbers, dates and contacts only.
+
+**A real update.** SQLite 3.55.0 states 4,080 facts by this measure. 343 have no source in 3.53.4, because the authors added new numbers. On a site with many honest changes the list gets long, and each line needs a person.
 
 ## The makeover example
 

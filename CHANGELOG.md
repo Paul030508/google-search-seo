@@ -1,5 +1,21 @@
 # Changelog
 
+## 10.0.0
+
+Text written by an AI now has to prove its facts.
+
+- Add `claim_check.py`. It compares prices, numbers, dates, ratings, quotes, certificates, promises, names and appeals to studies in new text with the old pages and the owner’s answers. What has no source fails the check. New statements about the business go on a reading list. [How it works and what it misses](skills/google-search-seo/references/proof.md)
+- A proof page shows the finished text with every fact marked and its source beside it, for the person who signs off. The [live demo](https://paul030508.github.io/google-search-seo/?demo=facts) has one.
+- The GitHub Action can stop a pull request that adds facts without a source. Set `facts`, `source` or both.
+- Guard, new and blocking: impossible price jumps, prices that differ between page and structured data, missing image files, prices or images gone from a whole section, titles numbered or swapped between pages.
+- Guard, new as notes: changed numbers in unchanged words, a page that lost its price or images, headings and descriptions that became the same everywhere. Meaningless titles are now noticed on 74 of 75 test pages instead of 28.
+- Guard: these checks need a lock saved with this version. Older locks still work for everything else. A damaged lock is refused with the place of the damage.
+- Site review, new: a card that names another price than the page it leads to, and a phone or mail link that opens something other than it shows.
+- Add `tools/fuzz.py`, which damages the inputs of every offline tool. It found crashes on odd redirect rules, foreign comparison files and incomplete locks. They are repaired.
+- Claude now runs the claim check before it hands over text for a real business.
+- **Why a new major version:** the guard can stop builds that passed before.
+- The suite grew from 534 to 745 offline cases and from 156 to 185 finding codes.
+
 ## 9.3.0
 
 Built and tested with real site generators. Next.js, Nuxt, Eleventy, VitePress and Docusaurus exposed mistakes that documentation sites could not. [What was tried](docs/testing.md#seo-guard-on-real-documentation-sites)

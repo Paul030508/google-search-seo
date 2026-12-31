@@ -244,7 +244,7 @@ def main():
     try:
         ranges, _ = networks(args.ranges) if args.ranges else (None, None)
         result = review(paths, ranges, args.host and args.host.lower(), args.site, args.base_url)
-    except (OSError, ValueError, KeyError, TypeError, EOFError) as error:
+    except (OSError, ValueError, EOFError) as error:
         print(f"Log review not completed: {error}", file=sys.stderr)
         return 2
     if args.json:

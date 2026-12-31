@@ -23,6 +23,7 @@ def page(name, title=None, head="", text=WORDS * 4, links=""):
             f'{head}</head><body><main><h1>{name}</h1><p>{text}</p>{links}</main></body></html>')
 
 
+COLOURS = ("red", "green", "blue", "white", "black", "yellow", "orange", "violet")
 NAMES = ("pump", "valve", "belt", "filter")
 MENU = "".join(f'<a href="/{n}/">{n} details</a> ' for n in NAMES)
 SITEMAP = '<?xml version="1.0"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + "".join(f"<url><loc>{BASE}{n}/</loc></url>" for n in NAMES) + "</urlset>"
@@ -158,6 +159,90 @@ def run_guard_cases(errors, tally):
         found, _ = compare(write(tmp / "less", site(**less)), long)
         triggered |= {code for code, _ in found}
         check("seo_guard.py", "six pages lose the same part", found == {("TEXT_BLOCK_LOST", f"/p{i}/") for i in range(6)}, found)
+        # A shop with prices, images and numbers.
+        def shop(count=6, **changed):
+            """Every setting is a value for all pages or a function of the page number."""
+            values = dict(price=lambda i: f"£{100 + i}.50", markup=lambda i: f"{100 + i}.50", image=lambda i: f'<img src="/img/{i}.jpg" alt="Pump {i}">', hours="2,000", title=lambda i: f"{COLOURS[i]} pump",
+                          h1=lambda i: f"{COLOURS[i]} pump", about=lambda i: f"The {COLOURS[i]} one", day="3 May 2026", files=True, extra="")
+            values.update(changed)
+            files = {}
+            for i in range(count):
+                v = {k: f(i) if callable(f) else f for k, f in values.items()}
+                files[f"shop/{COLOURS[i]}-pump/index.html"] = (
+                    f'<!doctype html><html lang="en"><head><title>{v["title"]}</title><meta name="description" content="{v["about"]}">'
+                    f'<script type="application/ld+json">{{"@context":"https://schema.org","@type":"Product","name":"x","offers":{{"@type":"Offer","price":"{v["markup"]}","priceCurrency":"GBP"}}}}</script></head>'
+                    f'<body><header><img src="/img/logo.png" alt=""></header><main><h1>{v["h1"]}</h1>{v["image"]}<p>{WORDS}Costs {v["price"]} and lasts {v["hours"]} hours. Built {v["day"]} at 10:42.</p>{v["extra"]}'
+                    + "".join(f'<a href="/shop/{c}-pump/">{c}</a> ' for c in COLOURS[:count]) + "</main></body></html>")
+                if v["files"]:
+                    files[f"img/{i}.jpg"] = "x"
+            return files
+        stock = seo_guard.snapshot(write(tmp / "stock", shop()), BASE)[0]
+        record = stock["pages"]["/shop/red-pump/"]
+        check("seo_guard.py", "record of prices and images", (record["prices"], record["markup_prices"], record["images"], record["images_found"]) == (["GBP 100.50"], ["GBP 100.50"], 1, 1) and "images_missing" not in record, record)
+
+        def only(code, *numbers):
+            return {(code, f"/shop/{COLOURS[i]}-pump/") for i in (numbers or range(6))}
+
+        def one(changed, usual, at=0):
+            return lambda i: changed if i == at else usual(i)
+        cost, amount, picture, name = (lambda i: f"£{100 + i}.50"), (lambda i: f"{100 + i}.50"), (lambda i: f'<img src="/img/{i}.jpg" alt="Pump {i}">'), (lambda i: f"{COLOURS[i]} pump")
+        for number, (label, changed, expected) in enumerate((
+                ("price raised in text and markup", dict(price=one("£109.00", cost), markup=one("109", amount)), only("NUMBERS_CHANGED", 0)),
+                ("price written differently", dict(price=lambda i: f"{100 + i}.50 GBP"), set()),
+                ("price in pence", dict(price=one("£10050", cost), markup=one("10050", amount)), only("PRICE_BROKEN", 0)),
+                ("price zero", dict(price=one("£0.00", cost), markup=one("0.00", amount)), only("PRICE_BROKEN", 0)),
+                ("free extra beside the price", dict(extra=one("<p>Setup £0.</p>", lambda i: "")), set()),
+                ("markup kept the old price", dict(price=one("£109.00", cost)), only("PRICE_CONFLICT", 0) | only("NUMBERS_CHANGED", 0)),
+                ("markup in another currency", dict(price=lambda i: f"€{100 + i}.50"), only("PRICE_CONFLICT")),
+                ("one page without its price", dict(price=one("a lot", cost)), only("PRICE_LOST", 0)),
+                ("no page shows a price", dict(price="a lot"), only("TEMPLATE_GAP")),
+                ("one page without its image", dict(image=one("", picture)), only("IMAGES_LOST", 0)),
+                ("no page has its image", dict(image=""), only("TEMPLATE_GAP")),
+                ("image files not in the build", dict(files=False), only("IMAGE_BROKEN")),
+                ("image from a folder outside the build", dict(image=one('<img src="/img/0.jpg" alt=""><img src="/media/new.jpg" alt="">', picture)), set()),
+                ("images renamed", dict(image=lambda i: f'<img src="/img/{(i + 1) % 6}.jpg" alt="Pump {i}">'), set()),
+                ("other digits, same words", dict(hours="7,777"), only("NUMBERS_CHANGED")),
+                ("other date, same words", dict(day="24 June 2027"), set()),
+                ("titles handed to other pages", dict(title=lambda i: f"{COLOURS[(i + 1) % 6]} pump"), only("TITLES_MIXED")),
+                ("two pages trade titles", dict(title=lambda i: f"{COLOURS[{0: 1, 1: 0}.get(i, i)]} pump"), set()),
+                ("content moved with its title", dict(title=lambda i: f"{COLOURS[(i + 1) % 6]} pump", h1=lambda i: f"{COLOURS[(i + 1) % 6]} pump"), set()),
+                ("numbered titles", dict(title=lambda i: f"Entry {i}"), only("TITLES_COLLAPSED")),
+                ("one heading for all", dict(h1="Welcome"), only("HEADINGS_COLLAPSED")),
+                ("one description for all", dict(about="Pumps"), only("DESCRIPTIONS_COLLAPSED")),
+                ("titles reworded", dict(title=lambda i: f"Buy the {COLOURS[i]} pump online"), set()))):
+            found, now = compare(write(tmp / f"shop{number}", shop(**changed)), stock)
+            triggered |= {code for code, _ in found}
+            check("seo_guard.py", label, found == expected, sorted(found ^ expected))
+        raised = seo_guard.report([], stock, seo_guard.snapshot(tmp / "shop0", BASE)[0], [])
+        check("seo_guard.py", "headline counts changed prices", "prices changed: 1" in seo_guard.headline(raised), seo_guard.headline(raised))
+        second = json.loads(json.dumps(stock))
+        second["format"] = 2
+        for record in second["pages"].values():
+            for field in ("text", "numbers", "title_fits", "prices", "markup_prices", "images", "images_found"):
+                record.pop(field, None)
+            record["description"] = True
+        (tmp / "format2.json").write_text(json.dumps(second))
+        found, _ = compare(tmp / "stock", seo_guard.read_lock(tmp / "format2.json"))
+        check("seo_guard.py", "lock file of version 9.3", not found, found)
+        # A series that gets another name as a whole, and one title for pages of a series and others.
+        series = seo_guard.snapshot(write(tmp / "series", shop(title=lambda i: f"Release 14.{i}")), BASE)[0]
+        found, _ = compare(write(tmp / "series2", shop(title=lambda i: f"Version 14.{i}")), series)
+        check("seo_guard.py", "series renamed as a whole", not {c for c, _ in found} & {"TITLES_COLLAPSED", "TITLES_MIXED"}, found)
+        # Damaged files are refused with a reason that helps.
+        whole = (tmp / "format2.json").read_text()
+        lines = json.dumps(second, indent=1).splitlines()
+        for label, text, wanted in (("merge conflict", "\n".join([*lines[:5], "<<<<<<< HEAD", *lines[5:]]), "merge conflict in line 6"), ("cut off", whole[:-40], "is damaged"),
+                                    ("record without a title", whole.replace('"title"', '"titel"', 1), "the record of /shop/"), ("price as a number", whole.replace('"index": true', '"index": true, "prices": [9]', 1), "the record of /shop/"),
+                                    ("address that is none", whole.replace('"canonical": null', '"canonical": "http://["', 1), "cannot be read"), ("other JSON", "[]", "not a lock file")):
+            (tmp / "bad.json").write_text(text)
+            done = run("seo_guard.py", tmp / "stock", "--base-url", BASE, "--against", tmp / "bad.json")
+            check("seo_guard.py", f"lock file, {label}", done.returncode == 2 and wanted in done.stderr, done.stderr)
+        for label, text, wanted in (("rule without a target", '{"redirects":[{"source":"/a"}]}', "needs a source and a destination"), ("no JSON", "{", "no valid JSON")):
+            (tmp / "vercel-bad.json").write_text(text)
+            done = run("seo_guard.py", tmp / "stock", "--base-url", BASE, "--against", tmp / "format2.json", "--redirects", tmp / "vercel-bad.json")
+            check("seo_guard.py", f"redirect file, {label}", done.returncode == 2 and wanted in done.stderr, done.stderr)
+        odd = {p: seo_guard.wildcard(p) for p in ("/a:99", "/:a/:a", "/x*y*", "/é:ü")}
+        check("seo_guard.py", "odd path patterns", [bool(odd[p].match(t)) for p, t in (("/a:99", "/a:99"), ("/:a/:a", "/b/c"), ("/x*y*", "/x1y2"), ("/é:ü", "/é:ü"), ("/a:99", "/ab"))] == [True, True, True, True, False], odd)
         # Builds of Next.js and VitePress: the file is pump.html, the address /pump.
         def flat(ending, sitemap=True):
             files = {"index.html": page("home", links=f'<a href="/pump{ending}">pump</a> <a href="/valve{ending}">valve</a>').replace("/home/", "/"), "404.html": "<title>Not found</title><p>Nothing here",
@@ -198,6 +283,11 @@ def run_guard_cases(errors, tally):
         check("seo_guard.py", "vercel.json and CSV", got == ["/articles/hi", "/articles/hi", "/manual/a/b", "/y/", None, None, None], got)
         flat_build = [d for c, p, d in seo_guard.compare(before, seo_guard.snapshot(write(tmp / "flat", {**site(pump__index_dot_html=None), "pump.html": page("pump")}), BASE)[0], seo_guard.Redirects()) if c == "ADDRESS_CHANGED"]
         check("seo_guard.py", "same page under another spelling", flat_build == ["→ /pump.html"], flat_build)
+        # Dates that a build prints itself are left out. A date nobody can mean is a damaged number.
+        for name, old, new, same_words, same_numbers in (("build date", "Built 2026-12-30 at 10:15:00", "Built 2026-12-31 at 08:02:11", True, True), ("impossible date", "Sold since 2026-12-30", "Sold since 7777-77-77", True, False),
+                                                         ("version", "Version 3.12.3", "Version 3.12.4", True, False), ("other word", "Version 3.12.3", "Release 3.12.3", False, True)):
+            was, now = seo_guard.marks([old]), seo_guard.marks([new])
+            check("seo_guard.py", f"fingerprint, {name}", (was[0] == now[0], was[1] == now[1]) == (same_words, same_numbers), (was, now))
         # Command line.
         lock = tmp / "seo.lock.json"
         done = run("seo_guard.py", tmp / "before", "--base-url", BASE, "--save", lock)

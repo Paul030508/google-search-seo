@@ -124,10 +124,10 @@ def check_benchmark():
         f"| {len(data['defects'])} kinds of deployment mistakes, built into {3 * data['pages_per_experiment']} pages each | {total('defects', 'found')} of {total('defects', 'pages')} reported",
         f"| {len(data['harmless'])} kinds of harmless edits, {sum(s['pages'] for s in edits.values()):,} pages each | {total('harmless', 'blocked')} pages blocked",
         f"| {len(data['noted'])} kinds of mistakes that also happen on purpose | {total('noted', 'found')} of {total('noted', 'pages')} mentioned, without blocking",
-        f"| {len(data['not_covered'])} kinds of mistakes it is not built for | {total('not_covered', 'found')} of {total('not_covered', 'pages')} noticed"],
+        f"| Every fourth paragraph removed, which it is not built for | {total('not_covered', 'found')} of {total('not_covered', 'pages')} noticed"],
         "docs/testing.md": [f"| {r['before']} → {r['after']} | {r['pages_before']:,} | {len(r['blocking'])} " for r in data["releases"]]}
     text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
-    for kind, start, end in (("defects", "**2. Mistakes", "**3."), ("noted", "**4. Mistakes that only", "**5."), ("not_covered", "**5. Known gaps", "**Tried once")):
+    for kind, start, end in (("defects", "**2. Mistakes", "**3."), ("noted", "**4. Mistakes that only", "**5."), ("not_covered", "**5. Known gap", "**Tried once")):
         rows = [f"{sum(s['found'] for s in case.values())} of {sum(s['pages'] for s in case.values())}" for case in data[kind].values()]
         quoted = re.findall(r"^\| .+? \| (\d+ of \d+) \|$", text.split(start)[1].split(end)[0], re.M)
         if quoted != rows:
@@ -135,6 +135,27 @@ def check_benchmark():
     for name, lines in expected.items():
         content = (ROOT / name).read_text(encoding="utf-8")
         errors.extend(f"{name}: expected “{line}”" for line in lines if line.rstrip() not in content)
+
+
+def check_claims():
+    """The figures of the claim check come from docs/benchmark-claims.json."""
+    data = json.loads((ROOT / "docs/benchmark-claims.json").read_text(encoding="utf-8"))
+
+    def total(case, field):
+        return sum(site[field] for site in case.values())
+    section = (ROOT / "docs/testing.md").read_text(encoding="utf-8").split("## Claim check on real")[1].split("\n## ")[0]
+    rows = [f"{total(case, 'reported')} of {total(case, 'pages')}" for case in data["invented"].values()]
+    quoted = re.findall(r"^\| .+? \| (\d+ of \d+) \|$", section, re.M)
+    if quoted != rows:
+        errors.append(f"docs/testing.md: quotes {quoted}, benchmark-claims.json says {rows}")
+    new, advice = data["unseen"]["invented"], data["unseen"]["harmless"]
+    mistakes = f"{sum(total(case, 'reported') for case in data['harmless'].values())} of {sum(total(case, 'pages') for case in data['harmless'].values())}"
+    expected = {"docs/testing.md": [f"{mistakes} reported by mistake", *(f"| {item['sentences']} | {item['stopped']} | {item['listed']} | {item['unnoticed']} |" for item in (new, advice))],
+                "README.md": [f"{new['sentences']} invented sentences the rules had never met | {new['stopped']} stop the check, {new['listed']} go to a reading list, {new['unnoticed']} pass unnoticed", f"rewritten without changing a fact | {mistakes} reported"],
+                "skills/google-search-seo/references/proof.md": [f"{new['sentences']} invented sentences it had never met, {new['stopped']} stopped the check, {new['listed']} went to the reading list and {new['unnoticed']} passed unnoticed"]}
+    for name, lines in expected.items():
+        content = (ROOT / name).read_text(encoding="utf-8")
+        errors.extend(f"{name}: expected “{line}”" for line in lines if line not in content)
 
 
 def check_action():
@@ -156,6 +177,7 @@ if __name__ == "__main__":
     checked = check_links(tracked())
     check_numbers()
     check_benchmark()
+    check_claims()
     check_action()
     check_release_notes()
     if errors:

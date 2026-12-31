@@ -272,7 +272,7 @@ def main():
         print(json.dumps(analyse(args.export, args.dimension, args.brand, args.site, args.base_url, args.limit), indent=1, ensure_ascii=False))
     except UnicodeDecodeError:
         cli.error("Use a UTF-8 CSV or a ZIP of UTF-8 tables.")
-    except (OSError, ValueError, KeyError, csv.Error, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error, OverflowError) as error:
+    except (OSError, ValueError, csv.Error, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error, OverflowError) as error:
         cli.error(str(error))
 
 
