@@ -1,33 +1,62 @@
 # Contributing
 
-Issues and pull requests in English or German are welcome. A few lines of fictional HTML are often enough to reproduce a false positive.
+Bug reports, ideas and pull requests are welcome, from a typo to a new check. Please write in English so everyone can follow along.
+
+```mermaid
+flowchart LR
+    fork["Fork and branch"] --> test["Add a failing case<br/>and a healthy one"]
+    test --> pr["Open a pull request"]
+    pr --> checks{"All checks<br/>green?"}
+    checks -->|"no"| test
+    checks -->|"yes"| review{"Review by<br/>Paul Gottschalk"}
+    review -->|"changes requested"| test
+    review -->|"approved"| merge["Merged by Paul,<br/>credited to you"]
+```
 
 ## Report a problem
 
-Tell us what the page is for, what you ran and what you expected. For a CSV issue, include the column names and two invented rows. Remove customer data, property URLs, queries and credentials. Report vulnerabilities [privately](SECURITY.md).
+Use the [issue forms](https://github.com/Paul030508/google-search-seo/issues/new/choose). Say what the page is for, what you ran and what you expected. For an export, include the column names and two invented rows.
 
-## Change a check
+Never post customer data, property URLs, real queries or credentials. Report vulnerabilities [privately](SECURITY.md).
 
-1. Fork the repository and create a branch from `main`.
-2. Reproduce the problem in [validate_skill.py](skills/google-search-seo/scripts/validate_skill.py). Include a similar case that should still pass.
-3. Make the smallest change that fixes the problem. For a documentation change, link the original Google page and note when you checked it.
-4. Stage any new skill files before building. The ZIP includes only tracked paths under `skills/google-search-seo/` and uses their working copies.
+## Change something
 
-Run these commands from the repository root with Python 3.9 or later. In PowerShell, use `python` instead of `python3`.
+1. Fork the repository and branch from `main`. For a larger change, open an issue first so nobody does the work twice.
+2. Make the smallest change that solves the problem.
+3. Run the checks from the repository root. You need Git and Python 3.9 or later. In PowerShell, use `python` instead of `python3`.
 
-```sh
-python3 tools/check_examples.py
-python3 tools/package.py
-```
+   ```sh
+   python3 tools/check_examples.py
+   python3 tools/package.py
+   python3 tools/check_docs.py
+   ```
 
-The first command checks the [worked examples](examples/README.md). The second builds the ZIP in `dist/` and validates a freshly extracted copy. Keep generated files out of commits.
+4. Open a pull request against `main` and fill in the template. The first run of a new contributor waits until Paul allows it.
 
-If you changed the optional browser inspector, run `node skills/google-search-seo/scripts/inspect_preview.cjs --self-test` with Playwright and Chromium installed. For a demo change, open [docs/index.html](docs/index.html) locally and test both languages and both reports.
+| If you change | Also do this |
+| --- | --- |
+| A check in `scripts/` | Add a case to [validate_skill.py](skills/google-search-seo/scripts/validate_skill.py) that fails without your change, and a similar one that must stay clean. A finding code without a test fails the build. |
+| SEO guidance | Link the official Google page and say when you read it. |
+| Files under `skills/` | Stage new files before running `package.py`. The ZIP contains tracked files only. |
+| `inspect_preview.cjs` | Run `node skills/google-search-seo/scripts/inspect_preview.cjs --self-test` with Playwright and Chromium installed. |
+| The demo in `docs/index.html` | Open it locally and try both reports in both languages. |
+| A number in the documentation | `check_docs.py` compares it with the real test output. |
 
-Open a pull request against `main`. Include the result before and after the change, how to reproduce it and anything you could not verify.
+Please leave generated files in `dist/` out of the commit. The Google archive is cited by line number, so discuss replacements in an issue first.
 
-## Sources and review
+## Review
 
-The handbook cites the Google archive by line number. Coordinate archive replacements in an issue so the source map, attribution, citations and tests stay in sync.
+[Paul Gottschalk](https://github.com/Paul030508) is the only maintainer. Paul reviews every pull request, decides what is merged and publishes releases. Every change to `main` goes through a pull request. One can be declined even when its checks pass, for example when it widens the scope. You will get a reason.
 
-[Paul030508](https://github.com/Paul030508) created the project and reviews changes for release. Contributors retain copyright in their work and submit it under the [MIT license](LICENSE). Identify third-party material and its terms. Please follow the [community guidelines](CODE_OF_CONDUCT.md).
+Help from AI tools is fine. Say so, and only submit what you have run and understood.
+
+## Your work stays yours
+
+You keep the copyright in your contribution, and your name stays in the commit history. By opening a pull request you
+
+- confirm that you wrote the change or have the right to submit it,
+- license your contribution under the [MIT License](https://opensource.org/license/mit), so that it can be used, changed and redistributed as part of this project under [the project’s license](LICENSE).
+
+Name third-party material and its license in the pull request. Contributing does not transfer ownership of the project, its name or its releases.
+
+Please follow the [community guidelines](CODE_OF_CONDUCT.md).

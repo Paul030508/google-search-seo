@@ -1,40 +1,51 @@
 # Google Search SEO for Claude
 
-By [Paul030508](https://github.com/Paul030508) · [Deutsch](docs/README.de.md) · [Releases](https://github.com/Paul030508/google-search-seo/releases) · [Offline demo](https://github.com/Paul030508/google-search-seo/releases/latest/download/seo-demo.html)
+**A Claude skill that finds what keeps your pages out of Google, explains lost clicks, and shows the evidence for every answer.** By [Paul Gottschalk](https://github.com/Paul030508).
 
-A Claude skill for reviewing a site before release and investigating changes in Google Search traffic. The Python checks also run on their own.
+[![Validate skill](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml)
+[![Latest release](https://img.shields.io/github/v/release/Paul030508/google-search-seo?label=release&color=143a33)](https://github.com/Paul030508/google-search-seo/releases/latest)
+[![License: PolyForm Shield 1.0.0](https://img.shields.io/badge/license-PolyForm%20Shield%201.0.0-143a33)](#license-and-attribution)
 
-Say your build contains two pages with `noindex`. The pricing page needs to show up in search. The preview should stay out. Here’s what the [sample audit](examples/site/) reports.
+[Install](#install) · [Live demo](https://paul030508.github.io/google-search-seo/) · [Examples](examples/README.md) · [Test results](#tested-not-promised) · [Contribute](#contribute-and-get-in-touch)
 
-| File | Finding | Action |
+![Two pages carry the same noindex tag. Pricing should show in search, so the check reports PUBLIC_NOINDEX. The preview should stay out, so it reports EXPECTED_NOINDEX.](docs/images/one-tag-two-verdicts.svg)
+
+The HTML alone cannot tell which tag is a mistake. You state the goal for each page, and the check tells you which tag to remove and which to keep.
+
+**238 offline cases** run on every change, and each of the 98 finding codes is triggered by at least one of them. The Python checks need no account, no API key and no packages.
+
+## What it helps with
+
+| Area | Ask for something like | You get |
 | --- | --- | --- |
-| [pricing/index.html](examples/site/pricing/index.html) | `PUBLIC_NOINDEX` | Remove the tag and retest. |
-| [preview/index.html](examples/site/preview/index.html) | `EXPECTED_NOINDEX` | Leave the tag in place. |
+| **SEO and ranking** | “Check `dist/` before release. Pricing should be searchable, the preview should not.” | The file, the conflicting tag, the fix and how to retest it |
+| | “Why did we lose clicks? Here are two Search Console exports.” | A comparison that separates real changes from rows missing in one export |
+| **Web research and extraction** | “Does this page really say support is included in every plan?” | Each claim marked supported, contradicted or unverified, with the source location |
+| | “Pull this product table into a CSV with units and variants.” | Raw values with their source, and a note on anything incomplete |
+| **Browser steps** | “Check in Search Console why this URL is not indexed. Change nothing.” | Observed status, step by step, with nothing submitted without your go-ahead |
 
-The distinction comes from the goal you give the checker. The HTML alone can’t tell you whether Google has indexed a page.
+Browser steps use the browser tools your Claude session already has. The skill supplies the procedure and the safeguards.
 
 ## Install
 
 ### Claude Code
 
-Run these commands one at a time in Claude Code.
+Run these one at a time, then start a new session in your project.
 
 ```text
 /plugin marketplace add Paul030508/google-search-seo
 /plugin install google-search-seo@google-search-seo
 ```
 
-Open a new session in your project. For a build in `dist/`, try this request.
-
-> Check dist/ before release. Pricing should be searchable and the preview should stay out of search. Show me the file, the conflicting line and how to verify the fix. Leave the files unchanged.
-
 ### Claude.ai
 
-[Download google-search-seo.zip](https://github.com/Paul030508/google-search-seo/releases/latest/download/google-search-seo.zip) and [upload it as a custom skill](https://support.claude.com/en/articles/12512180-use-skills-in-claude) with code execution enabled. Attach an HTML file or a pair of Search Console exports. GitHub’s “Source code” download contains the whole repository.
+1. [Download google-search-seo.zip](https://github.com/Paul030508/google-search-seo/releases/latest/download/google-search-seo.zip). GitHub’s “Source code” archive holds the whole repository, not the skill on its own.
+2. Turn on code execution and [upload the ZIP as a custom skill](https://support.claude.com/en/articles/12512180-use-skills-in-claude).
+3. Attach an HTML file, a website ZIP or two Search Console exports and ask your question.
 
-## Try it without an account
+### Without Claude
 
-Use Git and Python 3.9 or later. [Windows instructions](examples/README.md#windows)
+The checks are plain Python 3.9 or later and run offline after cloning. [Windows commands](examples/README.md#windows)
 
 ```sh
 git clone https://github.com/Paul030508/google-search-seo.git
@@ -42,15 +53,94 @@ cd google-search-seo
 python3 tools/check_examples.py
 ```
 
-The runner uses temporary copies. It checks the pricing page, breaks and restores a language link, then compares query exports. All three checks run offline with the Python standard library.
+## See it work
 
-- [Missing hreflang link](examples/README.md#a-missing-hreflang-return-link) · Why the warning appears on the German page when the fix belongs in the English file.
-- [Search Console comparison](examples/README.md#french-query-exports) · How an export can lose 85 clicks while its only shared query gains four.
+This is the real output for the [sample site](examples/site/) shown above, shortened to the findings.
 
-## Sources and contributions
+```console
+$ python3 skills/google-search-seo/scripts/seo_audit.py examples/site --base-url https://example.com/ \
+    --expect-indexable pricing/index.html --expect-noindex preview/index.html
 
-The skill includes a [snapshot of 170 Google documents](skills/google-search-seo/references/attribution.md) from December 2026. Each entry links to its original page. Check the original for recent changes.
+INFO preview/index.html [EXPECTED_NOINDEX] Expected HTML exclusion observed. Keep it as a control.
+ERROR pricing/index.html [PUBLIC_NOINDEX] Web noindex conflicts with the stated indexing goal.
+```
 
-[Report a false positive](https://github.com/Paul030508/google-search-seo/issues/new?template=bug.yml) with a small fictional example, or [send a patch](CONTRIBUTING.md). Please keep client data private.
+The same care applies to traffic. In the [sample exports](examples/traffic/), the totals suggest a collapse, while the only query present in both files grew.
 
-[MIT license](LICENSE) for the original code and text. [Separate terms](skills/google-search-seo/references/attribution.md) apply to the archived Google material. This project is independent of Google and Anthropic.
+| Rows compared | Clicks before | Clicks after | Change |
+| --- | ---: | ---: | ---: |
+| All exported rows | 100 | 15 | −85 |
+| Only the query found in both files | 8 | 12 | +4 |
+
+“coffee” had 92 clicks and is missing from the second export. Its new value is unknown, not zero. [Try both examples in your browser](https://paul030508.github.io/google-search-seo/).
+
+[![The interactive demo comparing clicks in two sample exports](docs/images/demo-search-console.png)](https://paul030508.github.io/google-search-seo/?demo=clicks)
+
+## How it works
+
+```mermaid
+flowchart TD
+    ask["Your request<br/>URL, HTML, website ZIP or export"] --> route{"SKILL.md picks<br/>one workflow"}
+    route -->|"release or missing page"| audit["seo_audit.py<br/>checks the built files"]
+    route -->|"lost clicks"| gsc["gsc_compare.py<br/>compares two exports"]
+    route -->|"research or extraction"| research["Research guide<br/>claim by claim"]
+    route -->|"browser steps"| browser["Browser guide<br/>one verified step at a time"]
+    audit --> evidence["Evidence<br/>file, tag, row or URL"]
+    gsc --> evidence
+    research --> evidence
+    browser --> evidence
+    docs[("170 archived Google<br/>documents")] -->|"back up the rule"| evidence
+    evidence --> answer["Answer<br/>decision, fix and retest"]
+```
+
+`SKILL.md` stays small and loads only the guide a request needs. Two optional helpers cover special cases: [`inspect_preview.cjs`](skills/google-search-seo/scripts/inspect_preview.cjs) compares server HTML with the rendered page on a trusted local preview, and [`check_updates.py`](skills/google-search-seo/scripts/check_updates.py) looks for newer Google documentation.
+
+**Built-in limits**
+
+- Audits are read-only. Files change only when you ask for a fix.
+- It does not run automated Google searches or scrape results, because [Google’s spam policies](https://developers.google.com/search/docs/essentials/spam-policies) prohibit that without permission.
+- It does not invent prices, reviews or search volumes, and it does not promise rankings or indexing.
+- The Python audit and export comparison make no network requests. Only `check_updates.py --online` does, and only when called that way.
+
+## Tested, not promised
+
+| What is checked | Result | Reproduce it |
+| --- | --- | --- |
+| Offline cases for the three Python tools | 238 of 238 pass | `python3 tools/package.py` |
+| Finding codes triggered by a test | 98 of 98 | same command |
+| Worked examples, including repair and retest | pass | `python3 tools/check_examples.py` |
+| Python versions | 3.9 and 3.14 on Linux, 3.14 on Windows for the examples | [workflow runs](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml) |
+| Archived Google documents with original link | 170 | [source list](skills/google-search-seo/references/attribution.md) |
+| Links and numbers in this documentation | checked on every change | `python3 tools/check_docs.py` |
+
+These numbers describe the tools on synthetic data. There is no benchmark for ranking gains or for how often Claude picks the ideal workflow, so none is claimed. [What the tests cover and what they leave open](docs/testing.md)
+
+## Contribute and get in touch
+
+False positives are the most useful reports. A few lines of invented HTML are enough.
+
+| I want to | Go here |
+| --- | --- |
+| Report a wrong or missing finding | [Bug report](https://github.com/Paul030508/google-search-seo/issues/new?template=bug.yml) |
+| Point out outdated Google guidance | [Guidance report](https://github.com/Paul030508/google-search-seo/issues/new?template=guidance.yml) |
+| Suggest an improvement | [Idea](https://github.com/Paul030508/google-search-seo/issues/new?template=improvement.yml) |
+| Ask a question, including about licensing | [Question](https://github.com/Paul030508/google-search-seo/issues/new?template=question.yml) |
+| Send a change | [Contribution guide](CONTRIBUTING.md) |
+| Report a vulnerability privately | [Security policy](SECURITY.md) |
+| Find the author | [@Paul030508](https://github.com/Paul030508) on GitHub |
+
+## License and attribution
+
+Created and maintained by [Paul Gottschalk](https://github.com/Paul030508). The source is open to read, use and improve under the [PolyForm Shield License 1.0.0 with additional permissions](LICENSE). It is source-available and does not meet the OSI definition of open source.
+
+| You are welcome to | Not allowed |
+| --- | --- |
+| Use it privately, at work and in paid client projects | Selling or renting the skill, alone or in a bundle |
+| Change it for your own needs | Releasing it under another name or as your own product |
+| Publish a free fork with name, credit and link intact | Removing the copyright notice |
+
+This table is a summary. The [license text](LICENSE) decides. If you share or mention the project, this line is enough:
+
+> Google Search SEO for Claude by Paul Gottschalk, https://github.com/Paul030508/google-search-seo
+
+Versions up to 8.2.3 were released under the MIT License and keep it. The archived Google documents stay under [Google’s terms](skills/google-search-seo/references/attribution.md). This project is independent and is not affiliated with or endorsed by Google or Anthropic.

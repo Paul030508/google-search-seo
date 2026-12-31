@@ -1,5 +1,5 @@
 name: Suggest an improvement
-description: Propose a workflow, new test or Google documentation correction.
+description: A new check, a better workflow or clearer documentation.
 title: "[Idea] "
 labels: ["enhancement"]
 body:
@@ -7,13 +7,19 @@ body:
     id: task
     attributes:
       label: What are you trying to do?
-      description: Give a realistic example without private data. English and German are welcome.
+      description: A realistic example without private data helps most.
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
       label: What would a good result look like?
-      description: Include an official source if the change concerns a Google rule.
+      description: If it concerns a Google rule, link the official page.
     validations:
       required: true
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to work on this myself.

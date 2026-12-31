@@ -36,11 +36,11 @@ With Search Console data, choose pages by the pattern. Compare against the site'
 
 | | Before | After |
 |---|---|---|
-| Title | Home – Müller GmbH – Ihr Partner für Qualität | Kompressor-Wartung in Coburg: Termin in 48 h \| Müller |
-| Description | Willkommen auf unserer Website. | Wartung und Reparatur für Druckluftanlagen aller Hersteller im Raum Coburg. Festpreis ab 189 €, Notdienst auch samstags. |
-| Heading | Herzlich willkommen | Kompressor-Wartung in Coburg und Umgebung |
+| Title | Home – Miller Ltd – Your partner for quality | Compressor repair in Leeds: visit within 48 h \| Miller |
+| Description | Welcome to our website. | Maintenance and repair for compressed-air systems of all brands in and around Leeds. Fixed price from £189, emergency service on Saturdays too. |
+| Heading | A warm welcome | Compressor maintenance and repair in Leeds |
 
-“48 h”, “189 €”, “aller Hersteller” and “samstags” may only appear if the business confirmed them. Otherwise deliver the text with a marked gap such as `[Preis bestätigen]`.
+“48 h”, “£189”, “all brands” and “Saturdays” may only appear if the business confirmed them. Otherwise deliver the text with a marked gap such as `[confirm price]`.
 
 ## 4. Deliver and check
 

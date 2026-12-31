@@ -25,13 +25,15 @@ def package():
     require(version and version[1] == manifest["version"], "Plugin and skill versions must match")
     require(manifest["name"] == SKILL.name == listing["plugins"][0]["name"], "Plugin names disagree")
     require(listing["plugins"][0]["source"] == "./", "Expected a repository-root plugin")
-    require((SKILL / "LICENSE.txt").read_bytes() == (ROOT / "LICENSE").read_bytes(), "MIT licenses disagree")
+    require((SKILL / "LICENSE.txt").read_bytes() == (ROOT / "LICENSE").read_bytes(), "License copies disagree")
     # The standalone ZIP and the two Claude manifests should credit the same author.
     author = manifest["author"]["name"]
     require(author == listing["owner"]["name"], "Plugin and marketplace credits disagree")
     require(f'  author: "{author}"' in entry.split("---", 2)[1].splitlines(), "Skill author differs from plugin")
-    copyright_line = (ROOT / "LICENSE").read_text(encoding="utf-8").splitlines()[2]
-    require(copyright_line.endswith(" " + author), "Check the copyright holder before releasing")
+    # Recipients must receive this line under the license, so it has to ship in the ZIP.
+    notice = (ROOT / "LICENSE").read_text(encoding="utf-8").splitlines()[0]
+    require(re.fullmatch(rf"Required Notice: Copyright \d{{4}} {re.escape(author)} \({re.escape(manifest['repository'])}\)", notice),
+            "Check the copyright holder before releasing")
     files = subprocess.check_output(["git", "ls-files", "-z", "--", "skills/google-search-seo"], cwd=ROOT)
     paths = sorted(ROOT / name for name in files.decode("utf-8").split("\0") if name)
     require(paths, "Run this command from a Git checkout with the skill tracked")

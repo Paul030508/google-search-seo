@@ -7,7 +7,7 @@
 Run each step for the exact URL. Keep the quotes. Do not imitate Googlebot's user agent, because sites may verify it and answer differently. Leave out URLs with session tokens or personal data.
 
 ```sh
-URL='https://example.com/preise/'
+URL='https://example.com/pricing/'
 OUT=$(mktemp -d)
 curl -sS -L --max-redirs 10 --max-time 20 --proto '=http,https' -D "$OUT/headers.txt" -o "$OUT/page.html" \
   -w 'status %{http_code}, redirects %{num_redirects}, final %{url_effective}, type %{content_type}\n' "$URL"

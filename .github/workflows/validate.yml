@@ -8,10 +8,16 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  # Runner images are pinned. ubuntu-latest moved to 26.04, which has no Python 3.9 build,
+  # and every run failed before a test could start.
   validate:
     name: Python ${{ matrix.python }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       fail-fast: false
@@ -26,6 +32,7 @@ jobs:
           python-version: ${{ matrix.python }}
       - run: python tools/check_examples.py
       - run: python tools/package.py
+      - run: python tools/check_docs.py
 
   windows:
     name: Windows PowerShell quick start
@@ -59,3 +66,34 @@ jobs:
             throw 'The first audit should flag the pricing page'
           }
           exit 0
+
+  browser:
+    name: Browser inspector
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Compare server HTML with the rendered page in Chrome
+        env:
+          SEO_BROWSER_CHANNEL: chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund --ignore-scripts playwright@1.63.0
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node skills/google-search-seo/scripts/inspect_preview.cjs --self-test
+
+  # One stable name for branch rules, so jobs can change without editing repository settings.
+  all:
+    name: All checks
+    if: always()
+    needs: [validate, windows, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every job to succeed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do test "$result" = success; done

@@ -10,7 +10,7 @@ This skill is independent. Google did not create, review or endorse it. Google a
 
 ## Everything else
 
-The handbook chapters, the editorial notes G184–G186, the templates and the scripts are under the [MIT License](../LICENSE.txt).
+The handbook chapters, the editorial notes G184–G186, the templates and the scripts are by Paul Gottschalk and contributors, under the [PolyForm Shield License 1.0.0 with additional permissions](../LICENSE.txt). Those terms do not apply to G001–G183.
 
 ## Original address by ID
 

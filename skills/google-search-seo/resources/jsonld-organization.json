@@ -5,22 +5,23 @@
       "@type": "WebSite",
       "@id": "https://example.com/#website",
       "url": "https://example.com/",
-      "name": "Markenname"
+      "name": "Brand name"
     },
     {
       "@type": "Organization",
       "@id": "https://example.com/#organization",
-      "name": "Firmenname GmbH",
+      "name": "Example Company",
       "url": "https://example.com/",
       "logo": "https://example.com/img/logo.png",
-      "email": "kontakt@example.com",
-      "telephone": "+49-0000-000000",
+      "email": "contact@example.com",
+      "telephone": "+1-000-000-0000",
       "address": {
         "@type": "PostalAddress",
-        "streetAddress": "Musterstraße 1",
-        "postalCode": "96450",
-        "addressLocality": "Coburg",
-        "addressCountry": "DE"
+        "streetAddress": "123 Example Street",
+        "postalCode": "10001",
+        "addressLocality": "New York",
+        "addressRegion": "NY",
+        "addressCountry": "US"
       }
     }
   ]

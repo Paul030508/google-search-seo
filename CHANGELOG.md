@@ -1,5 +1,15 @@
 # Changelog
 
+## 8.3.0
+
+**License change.** This version moves from the MIT License to the [PolyForm Shield License 1.0.0 with additional permissions](LICENSE). Using, changing and sharing the skill for free stays allowed, including in paid client work. Selling it or releasing it under another name does not. Versions 8.2.3 and earlier keep the MIT License.
+
+- Test every finding code. The suite grew from 209 to 238 offline cases and now fails if a code has no case that triggers it. Before this version, 26 of the 98 codes had none.
+- Route source checks, data extraction and browser steps to their guides directly from the skill.
+- Provide the HTML and JSON-LD templates and the worked cases in English.
+- Pin the workflow to `ubuntu-24.04`. The Python 3.9 job had failed before running any test because the newer default image has no Python 3.9.
+- Run the browser inspector self-test, and check links and numbers in the documentation on every change.
+
 ## 8.2.3
 
 - Read French query CSVs and ZIPs alongside English and German exports. Reject repeated CTR and position columns before comparing counts.
