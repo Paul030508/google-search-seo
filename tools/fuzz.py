@@ -30,6 +30,8 @@ NASTY = [b"", b"\x00", b"<", b">", b"\"", b"'", b"\xff\xfe", b"\xed\xa0\x80", b"
          b"9" * 400, b"9" * 5000, b"1e999", b"-0", b"NaN", b"null", b"[]", b"{}", b"true", b"[[", b"}}", b"${x}", b"{{", b"%", b"%00", b"%zz", b"//", b"///", b"http://[", b"http://[::1", b"https://\xc3\xa4.example:99999/", b"javascript:", b"data:,",
          b"../../..", b"?", b"#", b"\r", b"\n\n", b"\t", b" " * 50, "\u202e".encode(), "٣٤٥".encode(), "²".encode(), "€".encode(), b",", b";", b"|", b"\\", b"<div>" * 3000, b"[" * 3000, b"<table><tr><td>", b"hreflang=", b" hidden ", b"@type",
          b"\"@graph\":", b"<script type=\"application/ld+json\">", b"</script>", b"0000-00-00", b"99/99/9999", b"24:99", b"+49 (0) ", b"(((((((((", b"a" * 30000, b"*", b"$", b":path*", b":", b"(?P<x>", b"[confirm x]"]
+# A pattern that backtracks takes minutes on these.
+ENDLESS = [part * (40_000 // len(part)) for part in (b"1,", b"1.1.", b"1 ", b"a.b.", b"a@b.", b"\"a ", b"a-", b"&a", b"<a ", b"< ", b"[a](", b"{{", b"%{", b"${a", b"1:1:", b"+49 1 ", "€ 1 ".encode(), b"/a", b"a | ", b"a=", b"\\\"", b":a", b"*/")]
 
 
 def spoil(data, draw):
@@ -47,7 +49,7 @@ def spoil(data, draw):
         elif way == 3:
             data = data[:at] + bytes(draw.randrange(256) for _ in range(draw.randrange(1, 12))) + data[upto:]
         else:
-            data = data[:at] + draw.choice(NASTY) + data[at if way < 6 else upto:]
+            data = data[:at] + draw.choice(ENDLESS if draw.random() < 0.15 else NASTY) + data[at if way < 6 else upto:]
     return data
 
 

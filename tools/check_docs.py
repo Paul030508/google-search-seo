@@ -151,7 +151,7 @@ def check_claims():
     new, advice = data["unseen"]["invented"], data["unseen"]["harmless"]
     texts = data["unseen"]["rewrites"]
     mistakes = f"{sum(total(case, 'reported') for case in data['harmless'].values())} of {sum(total(case, 'pages') for case in data['harmless'].values())}"
-    expected = {"docs/testing.md": [f"{texts['facts']} facts checked, {texts['reported']} reported by mistake, {texts['noted']} more listed", f"{mistakes} reported by mistake", *(f"| {item['sentences']} | {item['stopped']} | {item['listed']} | {item['unnoticed']} |" for item in (new, advice))],
+    expected = {"docs/testing.md": [f"{texts['facts']} facts checked, {texts['reported']} reported by mistake, {texts['noted']} more listed", f"Another {total(data['invented']['number changed and the sentence cut in half'], 'noted')} of those", f"{mistakes} reported by mistake", *(f"| {item['sentences']} | {item['stopped']} | {item['listed']} | {item['unnoticed']} |" for item in (new, advice))],
                 "README.md": [f"{texts['facts']} facts checked, {texts['reported']} reported by mistake", f"{new['sentences']} invented sentences the rules had never met | {new['stopped']} stop the check, {new['listed']} go to a reading list, {new['unnoticed']} pass unnoticed", f"rewritten without changing a fact | {mistakes} reported"],
                 "skills/google-search-seo/references/proof.md": [f"{new['sentences']} invented sentences it had never met, {new['stopped']} stopped the check, {new['listed']} went to the reading list and {new['unnoticed']} passed unnoticed"]}
     for name, lines in expected.items():

@@ -165,6 +165,19 @@ REVIEW_NAMES = re.compile(r"testimonial|review|bewertung|kundenstimme|rezension|
 SENTENCE = re.compile(r"(?<=[.!?])(?<!\bDr\.)(?<!\bMr\.)(?<!\bMs\.)(?<!\bSt\.)(?<!\bMrs\.)(?<!\bProf\.)(?<!\bca\.)(?<!\bNo\.)(?<!\bNr\.)(?<!\bmed\.)(?<!\bdent\.)[\"”“»]?\s+(?=[\"“„«]?[A-ZÄÖÜ0-9€$£])")
 
 
+def pieces(text, most=1200):
+    """Cut endless text, such as a table of numbers without a full stop. The patterns would take minutes on it."""
+    while len(text) > most:
+        at = text.rfind(" ", most // 2, most) + 1 or most
+        yield text[:at].rstrip()
+        text = text[at:]
+    yield text
+
+
+def sentences(text):
+    return [piece for sentence in SENTENCE.split(text) for piece in pieces(sentence)]
+
+
 def quotes_in(text):
     """Quoted passages of five words or more. Straight marks open and close alternately."""
     found = [next(g for g in m.groups() if g) for m in QUOTED.finditer(text)]
@@ -355,7 +368,7 @@ def visible_prices(texts):
     found = {}
     for text in texts:
         if re.search(r"[€$£]|\b(?:eur|usd|gbp|chf|euros?|pounds?|dollars?|franken)\b", text, re.I) and re.search(r"\d", text):
-            for kind, currency, values, *_ in claims_in(text):
+            for kind, currency, values, *_ in (claim for piece in pieces(text) for claim in claims_in(piece)):
                 if kind == "PRICE":
                     found[money(currency, max(values))] = True  # 1.234 € is a thousand, never three decimals.
     return list(found)[:40]
@@ -562,7 +575,7 @@ class Evidence:
 
     def add(self, text, about, where, lang="", confirmed=False):
         self.sequences.append((" " + " ".join(words(text)) + " ", where, text))
-        for sentence in SENTENCE.split(OUTLINE.sub("", text)):
+        for sentence in sentences(OUTLINE.sub("", text)):
             subject = topic(sentence)
             shown = sentence
             if about.strip() and len(words(sentence)) < 3:  # “1 kg” alone explains nothing, its table row does.
@@ -620,7 +633,7 @@ class Evidence:
     def free(self, subject):
         """A source passage in which something about the same subject is free of charge."""
         subject = {term for term in subject if not FREE.fullmatch(term)}
-        fitting = [(len(topic(part) & subject), part, where) for _, where, text in self.sequences if FREE.search(text) for part in SENTENCE.split(text) if FREE.search(part)]
+        fitting = [(len(topic(part) & subject), part, where) for _, where, text in self.sequences if FREE.search(text) for part in sentences(text) if FREE.search(part)]
         count, text, where = max(fitting, key=lambda f: f[0], default=(0, "", ""))
         return (None, text, where) if count else None
 
@@ -727,7 +740,7 @@ def check(pages, evidence, sites):
                 judge("QUOTE", "said", {quote}, quote[:160], text, heading, page)
             if said and len(words(text)) >= 5:
                 continue  # The quote stands or falls as a whole.
-            for sentence in SENTENCE.split(OUTLINE.sub("", text)):
+            for sentence in sentences(OUTLINE.sub("", text)):
                 made = claims_in(sentence)
                 for kind, family, values, shown, _ in made:
                     judge(kind, family, values, shown, sentence, heading, page)
@@ -760,7 +773,7 @@ def lost(pages, sites):
     for site in sites:
         for page in site.values():
             for text, heading, *_ in page["passages"]:
-                for sentence in SENTENCE.split(text):
+                for sentence in sentences(text):
                     for kind, family, values, shown, _ in claims_in(sentence):
                         if kind in {"PRICE", "CONTACT", "SEAL"} and (kind, values) not in seen and not now.number(kind, family, values, set())[0] and not now.wording(shown):
                             seen.add((kind, values))
@@ -861,15 +874,14 @@ ol.ask li{margin:0 0 .6rem;max-width:52rem}@media(max-width:46rem){.row{grid-tem
 
 def marked(text, marks):
     """The passage with every fact marked. marks: [(words as written, class, note number)]"""
-    spots, taken = [], []
+    spots, taken, reached = [], bytearray(len(text)), {}
     for claim, kind, number in marks:
-        at = -1
-        while True:
+        at = text.find(claim, reached.get(claim, 0))
+        while at >= 0 and any(taken[at:at + len(claim)]):
             at = text.find(claim, at + 1)
-            if at < 0 or all(at + len(claim) <= a or at >= b for a, b in taken):
-                break
+        reached[claim] = at + len(claim) if at >= 0 else len(text)  # The next mark for the same words starts behind this one.
         if at >= 0:
-            taken.append((at, at + len(claim)))
+            taken[at:at + len(claim)] = b"\1" * len(claim)
             spots.append((at, at + len(claim), kind, number))
     out, done = "", 0
     for start, end, kind, number in sorted(spots):
@@ -923,7 +935,7 @@ def write_review(path, result, detail):
             if text in seen:
                 continue
             seen.add(text)
-            found = [n for sentence in dict.fromkeys([text, *SENTENCE.split(OUTLINE.sub("", text))]) for n in own.pop(sentence, [])]
+            found = [n for sentence in dict.fromkeys([text, *sentences(OUTLINE.sub("", text))]) for n in own.pop(sentence, [])]
             found.sort(key=lambda n: text.find(n[0]))
             marks = [(claim, kind, number) for number, (claim, kind, _) in enumerate(found, 1)]
             lines = [f'<p class="note"><b>{number}&ensp;{escape(shorten(claim, 60, placeholder=" …"))}</b> {escape(note)}</p>' for number, (claim, _, note) in enumerate(found, 1)]

@@ -37,7 +37,7 @@ The same run checks the skill itself: every local link, whether every guide is r
 python3 tools/fuzz.py --rounds 5000 --seed 7
 ```
 
-The first runs found real mistakes: a redirect rule with an odd placeholder and a foreign file given to `--compare` stopped the tools with a Python error, and a lock file with missing fields did so later. All are repaired. The last run before this version damaged 6,500 inputs without a problem.
+The first runs found real mistakes: a redirect rule with an odd placeholder and a foreign file given to `--compare` stopped the tools with a Python error, and a lock file with missing fields did so later. Endless rows such as “1,1,1,1” kept the new claim check busy for minutes, on a pull request that would have blocked the run. All are repaired. The last run before this version damaged 5,005 inputs without a problem.
 
 ## Search Console connection
 
@@ -154,7 +154,7 @@ python3 tools/benchmark_claims.py --check
 | “Studies show” without a link | 120 of 120 |
 | Invented guarantee | 120 of 120 |
 
-A number in half a sentence is hard, because it may well stand somewhere else in 500 to 1,100 pages. Another 61 of those 120 were listed as “known value in another context”.
+A number in half a sentence is hard, because it may well stand somewhere else in 500 to 1,100 pages. Another 62 of those 120 were listed as “known value in another context”.
 
 **The same facts, written differently.** Moved to another page, thousands with or without comma, units spelled out, sentences cut in half: 0 of 477 reported by mistake.
 

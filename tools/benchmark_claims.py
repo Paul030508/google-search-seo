@@ -26,7 +26,7 @@ SEED, SAMPLE = 20261231, 40
 
 def passages(page, wanted):
     """Whole sentences of the page that fit, in random order chosen by the caller."""
-    return [(n, s) for n, (text, *_) in enumerate(page["passages"]) for s in claim_check.SENTENCE.split(text) if len(claim_check.words(s)) >= 6 and wanted(s)]
+    return [(n, s) for n, (text, *_) in enumerate(page["passages"]) for s in claim_check.sentences(text) if len(claim_check.words(s)) >= 6 and wanted(s)]
 
 
 def altered(kinds, least=13):

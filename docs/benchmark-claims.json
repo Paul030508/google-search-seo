@@ -52,7 +52,7 @@
    "SQLite": {
     "pages": 40,
     "reported": 19,
-    "noted": 20,
+    "noted": 21,
     "examples": [
      "malloc.html: 91 bytes each and 30 slots of 1200 bytes each.",
      "bindptr.html: The traditional way of communicating this information was to transform a C-language pointer into a BLOB or a 51-bit integer,",
