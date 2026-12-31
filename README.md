@@ -1,6 +1,6 @@
 # Google Search SEO for Claude
 
-**A Claude skill that finds what keeps your pages out of Google, explains lost clicks, and shows the evidence for every answer.** By [Paul Gottschalk](https://github.com/Paul030508).
+**A Claude skill that makes a whole website stronger for Google. It finds what holds the site back, rewrites and links the pages in a sensible order, and proves what changed.** By [Paul Gottschalk](https://github.com/Paul030508).
 
 [![Validate skill](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml)
 [![Latest release](https://img.shields.io/github/v/release/Paul030508/google-search-seo?label=release&color=143a33)](https://github.com/Paul030508/google-search-seo/releases/latest)
@@ -8,17 +8,19 @@
 
 [Install](#install) · [Live demo](https://paul030508.github.io/google-search-seo/) · [Examples](examples/README.md) · [Test results](#tested-not-promised) · [Contribute](#contribute-and-get-in-touch)
 
-![Two pages carry the same noindex tag. Pricing should show in search, so the check reports PUBLIC_NOINDEX. The preview should stay out, so it reports EXPECTED_NOINDEX.](docs/images/one-tag-two-verdicts.svg)
+![The same invented page before and after. Before, a vague title and empty promises lead to four findings. After, the page names service, place, price and time, links to the next step and has no findings left.](docs/images/before-after.svg)
 
-The HTML alone cannot tell which tag is a mistake. You state the goal for each page, and the check tells you which tag to remove and which to keep.
+Tell Claude “Do SEO for my site” and point it at a folder, a ZIP or a public address. You get a verdict, the three changes that matter most as finished text or code, the full plan, and one short list of facts only you can supply.
 
-**238 offline cases** run on every change, and each of the 98 finding codes is triggered by at least one of them. The Python checks need no account, no API key and no packages.
+**321 offline cases** run on every change, and each of the 128 finding codes is triggered by at least one of them. The Python checks need no account, no API key and no packages.
 
 ## What it helps with
 
 | Area | Ask for something like | You get |
 | --- | --- | --- |
-| **SEO and ranking** | “Check `dist/` before release. Pricing should be searchable, the preview should not.” | The file, the conflicting tag, the fix and how to retest it |
+| **The whole site** | “Make my website much stronger on Google.” | An ordered plan, finished pages, link suggestions with the exact sentence, and a before and after comparison |
+| | “Here is my Search Console export. What should I work on?” | Queries close to the top, queries with unusually few clicks, and the page each one belongs to |
+| **Single questions** | “Check `dist/` before release. Pricing should be searchable, the preview should not.” | The file, the conflicting tag, the fix and how to retest it |
 | | “Why did we lose clicks? Here are two Search Console exports.” | A comparison that separates real changes from rows missing in one export |
 | **Web research and extraction** | “Does this page really say support is included in every plan?” | Each claim marked supported, contradicted or unverified, with the source location |
 | | “Pull this product table into a CSV with units and variants.” | Raw values with their source, and a note on anything incomplete |
@@ -55,7 +57,37 @@ python3 tools/check_examples.py
 
 ## See it work
 
-This is the real output for the [sample site](examples/site/) shown above, shortened to the findings.
+### A whole site
+
+The [makeover example](examples/makeover/) is an invented company site with [24 planted problems](examples/makeover/problems.json) and a repaired version. Real output, shortened.
+
+```console
+$ python3 skills/google-search-seo/scripts/site_review.py examples/makeover/before --base-url https://example.com/
+
+2. CLEAR TOPIC
+  [GENERIC_TITLE] 3 pages. Write a title that names this page's topic first, then what sets it apart. (E1)
+      https://example.com/compressor-repair/: “Miller Ltd” names no topic
+4. USEFUL CONTENT
+  [NO_FACTS] 1 page. Add facts only this business can state: figures, prices, limits, photos, examples, sources. (E5)
+      https://example.com/compressor-repair/: 146 words without a figure, table, source or second image
+LINKS TO ADD, the words are already in the text
+  https://example.com/compressor-maintenance/
+      “compressor noise” → https://example.com/guides/compressor-noise/
+```
+
+| Check on the same 24 problems | Found |
+| --- | ---: |
+| Technical file check alone, the only site check up to version 8.3.0 | 7 |
+| Site review, new in version 9.0.0 | 24 |
+| Findings left on the repaired version | 0 |
+
+The example and the checks were built together, so this shows what is covered, not how accurate the checks are on your site. [Results on real websites, including the mistakes](docs/testing.md#check-on-real-websites)
+
+### One tag, two verdicts
+
+![Two pages carry the same noindex tag. Pricing should show in search, so the check reports PUBLIC_NOINDEX. The preview should stay out, so it reports EXPECTED_NOINDEX.](docs/images/one-tag-two-verdicts.svg)
+
+The HTML alone cannot tell which tag is a mistake. You state the goal for each page, and the check tells you which tag to remove and which to keep. This is the output for the [sample site](examples/site/), shortened to the findings.
 
 ```console
 $ python3 skills/google-search-seo/scripts/seo_audit.py examples/site --base-url https://example.com/ \
@@ -64,6 +96,8 @@ $ python3 skills/google-search-seo/scripts/seo_audit.py examples/site --base-url
 INFO preview/index.html [EXPECTED_NOINDEX] Expected HTML exclusion observed. Keep it as a control.
 ERROR pricing/index.html [PUBLIC_NOINDEX] Web noindex conflicts with the stated indexing goal.
 ```
+
+### Lost clicks
 
 The same care applies to traffic. In the [sample exports](examples/traffic/), the totals suggest a collapse, while the only query present in both files grew.
 
@@ -81,10 +115,15 @@ The same care applies to traffic. In the [sample exports](examples/traffic/), th
 ```mermaid
 flowchart TD
     ask["Your request<br/>URL, HTML, website ZIP or export"] --> route{"SKILL.md picks<br/>one workflow"}
+    route -->|"whole site"| crawl["site_crawl.py<br/>polite copy, if no files exist"]
+    crawl --> review["site_review.py<br/>six stages, links, comparison"]
+    route -->|"what to work on"| chances["gsc_opportunities.py<br/>one export"]
     route -->|"release or missing page"| audit["seo_audit.py<br/>checks the built files"]
     route -->|"lost clicks"| gsc["gsc_compare.py<br/>compares two exports"]
     route -->|"research or extraction"| research["Research guide<br/>claim by claim"]
     route -->|"browser steps"| browser["Browser guide<br/>one verified step at a time"]
+    review --> evidence
+    chances --> evidence
     audit --> evidence["Evidence<br/>file, tag, row or URL"]
     gsc --> evidence
     research --> evidence
@@ -100,20 +139,21 @@ flowchart TD
 - Audits are read-only. Files change only when you ask for a fix.
 - It does not run automated Google searches or scrape results, because [Google’s spam policies](https://developers.google.com/search/docs/essentials/spam-policies) prohibit that without permission.
 - It does not invent prices, reviews or search volumes, and it does not promise rankings or indexing.
-- The Python audit and export comparison make no network requests. Only `check_updates.py --online` does, and only when called that way.
+- Two tools can use the network, and only when called that way. `site_crawl.py` copies pages of one site. It obeys robots.txt, waits between requests and stops when the server refuses. `check_updates.py --online` reads two Google feeds. Everything else runs offline.
+- Studies are [graded by strength](skills/google-search-seo/references/evidence.md), with their limits and contradictions. None of them is a promise for your site.
 
 ## Tested, not promised
 
 | What is checked | Result | Reproduce it |
 | --- | --- | --- |
-| Offline cases for the three Python tools | 238 of 238 pass | `python3 tools/package.py` |
-| Finding codes triggered by a test | 98 of 98 | same command |
-| Worked examples, including repair and retest | pass | `python3 tools/check_examples.py` |
+| Offline cases for the six Python tools | 321 of 321 pass | `python3 tools/package.py` |
+| Finding codes triggered by a test | 128 of 128 | same command |
+| Worked examples, including the site makeover, repair and retest | pass | `python3 tools/check_examples.py` |
 | Python versions | 3.9 and 3.14 on Linux, 3.14 on Windows for the examples | [workflow runs](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml) |
 | Archived Google documents with original link | 170 | [source list](skills/google-search-seo/references/attribution.md) |
 | Links and numbers in this documentation | checked on every change | `python3 tools/check_docs.py` |
 
-These numbers describe the tools on synthetic data. There is no benchmark for ranking gains or for how often Claude picks the ideal workflow, so none is claimed. [What the tests cover and what they leave open](docs/testing.md)
+These numbers describe the tools. Ranking gains and how often Claude picks the ideal workflow have not been measured, so nothing is claimed about them. [What the tests cover and what they leave open](docs/testing.md)
 
 ## Contribute and get in touch
 

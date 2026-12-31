@@ -1,5 +1,7 @@
 # Ranking, editorial review and spam
 
+For the step-by-step improvement of a site use [grow](grow.md). For the strength of common claims use [evidence](evidence.md).
+
 ## Start with the page's job · G033–G037, G112–G113, G161–G163
 
 For a fall in traffic establish the affected segments with [Measurement](measurement.md). For a planned page define the audience, intended decision and evidence required to satisfy it. For each page tested record the following.

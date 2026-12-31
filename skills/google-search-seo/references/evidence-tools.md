@@ -35,6 +35,20 @@ python3 scripts/gsc_compare.py /path/before.zip /path/after.zip --dimension quer
 - `one_sided` includes counts, observed totals and the highest-click examples present in only one export. Investigate truncation, changed URLs and filtering. Never report missing keys as zero, a new win or a confirmed loss. The gain and loss lists apply only to matched keys.
 - Compare the result against full report totals when available. Do not extrapolate matched-row changes to site-wide traffic or infer causality. For empty, truncated or noncomparable data follow [measurement](measurement.md). For an authorized live view follow [Search Console](search-console.md).
 
+## Find the queries worth working on
+
+Use [gsc_opportunities.py](../scripts/gsc_opportunities.py) with **one** export for one period. It needs clicks, impressions and position.
+
+```sh
+python3 scripts/gsc_opportunities.py queries.csv --brand "Miller" --limit 10
+python3 scripts/gsc_opportunities.py export.zip --dimension page
+```
+
+- `own_click_rate_by_position` is this site's average. It stays empty below five rows or 1,000 impressions in a band. Without it there is no verdict on click rates.
+- `low_click_rate` lists rows with less than half the clicks of the other rows in their band, only when chance is an unlikely cause. The reason can still be the result page, a different device mix or a query that Google answers itself.
+- `close_to_top` is ordered by how often people see the page. Check intent before working on it. `best_page` with “guessed from shared words” needs a look.
+- Search Console hides rare queries. Never add the rows up to a site total.
+
 ## Check for documentation changes
 
 Use [check_updates.py](../scripts/check_updates.py) to triage changes since the last verified review date. The date is inclusive. Replace the illustrative date. If the last review is unknown, start with a rolling window such as `--days 30` (today in UTC plus the previous 29 days). Report the start date. Older changes may still matter. Use online mode only when permitted. It fetches the two official Google documentation feeds for [Search](https://developers.google.com/search/updates) and [crawling](https://developers.google.com/crawling/docs/changelog). Neither mode overwrites anything.

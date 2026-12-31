@@ -1,6 +1,6 @@
 {
   "name": "google-search-seo",
-  "description": "Audit a site before release, explain lost Google clicks from Search Console exports, and research or extract web content with sources.",
+  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Also explains lost clicks and checks releases.",
   "owner": {
     "name": "Paul Gottschalk"
   },
@@ -8,7 +8,7 @@
     {
       "name": "google-search-seo",
       "source": "./",
-      "description": "Audit a site before release, explain lost Google clicks from Search Console exports, and research or extract web content with sources."
+      "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Also explains lost clicks and checks releases."
     }
   ]
 }

@@ -1,9 +1,10 @@
 # Running the examples
 
-Three small, invented cases that show what the checks report and why. To try two of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
+Four small, invented cases that show what the checks report and why. To try two of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
 
 | Example | Shows | Exit code |
 | --- | --- | --- |
+| [Site makeover](#a-whole-site-before-and-after) | An invented company site with 24 problems and its repaired version | 0 |
 | [Same tag, two goals](#windows) | A `noindex` that is wrong on one page and right on the other | 1, because a stated goal is violated |
 | [Missing hreflang link](#a-missing-hreflang-return-link) | A warning on the German page that is fixed in the English file | 0, because it is a warning |
 | [Search Console exports](#french-query-exports) | 85 clicks lost in the totals, four gained for the shared query | 0 |
@@ -44,6 +45,17 @@ $LASTEXITCODE
 ```
 
 Here, **1 is expected**. Both pages have `noindex`. The pricing page should be searchable and the preview should stay excluded. The test above removes the pricing tag from a temporary copy, checks that the preview still has its tag and verifies the click totals in [the two exports](traffic/).
+
+## A whole site, before and after
+
+[Before](makeover/before/) is a site full of common mistakes, [after](makeover/after/) the same business with clear pages. All names, prices and times are invented. Review the first version, save the result and compare.
+
+```sh
+python3 skills/google-search-seo/scripts/site_review.py examples/makeover/before --base-url https://example.com/ --save before.json
+python3 skills/google-search-seo/scripts/site_review.py examples/makeover/after --base-url https://example.com/ --compare before.json
+```
+
+The comparison lists 64 findings before and none after. It keeps findings that disappeared because a page was merged apart from those that were repaired. [problems.json](makeover/problems.json) names each planted problem.
 
 ## A missing hreflang return link
 

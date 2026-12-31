@@ -17,6 +17,9 @@ from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from growth_cases import run_cases
+from site_review import RULES
+
 SKILL_ROOT = Path(__file__).resolve().parent.parent
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)]+)\)")
 
@@ -81,7 +84,8 @@ def main() -> int:
             errors.append(f"Junk file present: {item.relative_to(SKILL_ROOT)}")
     for item in ("SKILL.md", "references/index.md", "resources/head-seo-minimal.html",
                  "resources/jsonld-software.json", "scripts/seo_audit.py", "scripts/inspect_preview.cjs",
-                 "scripts/check_updates.py", "scripts/gsc_compare.py"):
+                 "scripts/check_updates.py", "scripts/gsc_compare.py", "scripts/site_crawl.py", "scripts/site_review.py",
+                 "scripts/gsc_opportunities.py", "scripts/growth_cases.py", "references/evidence.md"):
         if not (SKILL_ROOT / item).is_file():
             errors.append(f"Missing file: {item}")
     if errors:
@@ -881,13 +885,23 @@ def main() -> int:
         errors.append(f"No offline case triggers {code}")
     for code in sorted(triggered - declared):
         errors.append(f"Finding code {code} is missing from the source scan")
+    # The site review, the crawler and the opportunity finder have their own cases and the same rule.
+    before = sum(tally.values())
+    reviewed = run_cases(errors, tally)
+    tests += sum(tally.values()) - before
+    for code in sorted(set(RULES) - reviewed):
+        errors.append(f"No offline case triggers {code} in site_review.py")
+    evidence = (SKILL_ROOT / "references/evidence.md").read_text(encoding="utf-8")
+    for grade in sorted({rule[1] for rule in RULES.values()} - {"Google", "Practice"}):
+        if f"## {grade} " not in evidence:
+            errors.append(f"references/evidence.md does not explain {grade}")
     if errors:
         print("VALIDATION FAILED")
         print("\n".join(errors))
         return 1
     print(f"PASS — {len(authored_md)} guides, {len(sources)} sources, {link_count} local links, {citations} line citations, templates and {tests} offline cases")
     print("Cases " + ", ".join(f"{name} {count}" for name, count in sorted(tally.items()))
-          + f". All {len(declared)} finding codes triggered")
+          + f". All {len(declared) + len(RULES)} finding codes triggered")
     return 0
 
 

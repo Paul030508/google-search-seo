@@ -1,7 +1,7 @@
 {
   "name": "google-search-seo",
-  "version": "8.3.0",
-  "description": "Audit a site before release, explain lost Google clicks from Search Console exports, and research or extract web content with sources.",
+  "version": "9.0.0",
+  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Also explains lost clicks and checks releases.",
   "author": {
     "name": "Paul Gottschalk",
     "url": "https://github.com/Paul030508"

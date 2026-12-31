@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 560" role="img" aria-labelledby="t d">
+  <title id="t">The same page before and after</title>
+  <desc id="d">Before, the title is Miller Ltd and the text says works quickly, carefully and reliably. The review reports GENERIC_TITLE, SAME_TOPIC, NO_FACTS and NO_NEXT_STEP. After, the title is Compressor repair in Leeds, visit within 48 hours. The text states the price, the time and the included work and links to rental and contact. The review reports no findings. Company and figures are invented.</desc>
+  <style>
+    text { font-family: system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: #fff }
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; font-size: 20px; font-weight: 600 }
+    .label { font-size: 19px; fill: #a9c4bc }
+    .title { font-size: 25px; font-weight: 700 }
+    .body { font-size: 21px }
+  </style>
+  <rect width="1200" height="560" rx="20" fill="#143a33"/>
+  <text x="48" y="78" font-size="38" font-weight="700">Same page. Now it says something.</text>
+
+  <rect x="48" y="116" width="536" height="396" rx="14" fill="#1b473e"/>
+  <text class="label" x="76" y="156">Before</text>
+  <text class="title" x="76" y="198">Miller Ltd</text>
+  <text class="body" x="76" y="244">Our team repairs compressors of all common</text>
+  <text class="body" x="76" y="274">brands and always works quickly, carefully</text>
+  <text class="body" x="76" y="304">and reliably …</text>
+  <path d="M76 366H556" stroke="#3d6459" stroke-width="2"/>
+  <text class="mono" x="76" y="408" style="fill:#ffb199">GENERIC_TITLE</text>
+  <text class="mono" x="326" y="408" style="fill:#ffb199">SAME_TOPIC</text>
+  <text class="mono" x="76" y="446" style="fill:#ffb199">NO_FACTS</text>
+  <text class="mono" x="326" y="446" style="fill:#ffb199">NO_NEXT_STEP</text>
+
+  <rect x="616" y="116" width="536" height="396" rx="14" fill="#1b473e"/>
+  <text class="label" x="644" y="156">After</text>
+  <text class="title" x="644" y="198">Compressor repair in Leeds:</text>
+  <text class="title" x="644" y="230">visit within 48 hours | Miller</text>
+  <text class="body" x="644" y="274">The visit costs £189 and includes the first</text>
+  <text class="body" x="644" y="304">hour of work. If a part has to be ordered,</text>
+  <text class="body" x="644" y="334"><tspan style="fill:#e8ff9a;text-decoration:underline">compressor rental</tspan> bridges the gap.</text>
+  <path d="M644 366H1124" stroke="#3d6459" stroke-width="2"/>
+  <text class="mono" x="644" y="408" style="fill:#e8ff9a">No findings left</text>
+  <text class="label" x="644" y="446">Company and figures are invented.</text>
+  <text class="label" x="644" y="474">On your site only confirmed facts go in.</text>
+</svg>

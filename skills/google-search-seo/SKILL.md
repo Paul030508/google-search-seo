@@ -1,10 +1,10 @@
 ---
 name: google-search-seo
-description: 'Audits, fixes and improves how websites appear in organic Google Search, for live URLs, HTML files, repositories and website ZIPs. Use for any Google SEO request, even a casual one: pages missing from Google, ranking or click losses, better titles, meta descriptions and content, sitemap, robots.txt, noindex, canonical, hreflang, redirects, JSON-LD and rich results, Core Web Vitals, Search Console exports, relaunch or domain move, shop and local SEO, Discover, AI Overviews and AI Mode. Also for checking what a web source says, extracting page data with sources, and careful browser steps in Search Console or on a site. Typical requests: "Warum findet Google meine Seite nicht?", "Mach SEO für meine Website", "Wie ranke ich besser?", "Schreib mir Title und Description", "SEO vor dem Relaunch prüfen", "Compare GSC clicks". Excludes paid ads, internal site search, app store optimization, generic browsing and unrelated file or code tasks.'
+description: 'Audits, fixes and strengthens whole websites or single pages for organic Google Search, for live URLs, HTML files, repositories and website ZIPs. Use for any Google SEO request, even a casual one: pages missing from Google, ranking or click losses, site-wide SEO plans, better titles, meta descriptions and content, internal links, sitemap, robots.txt, noindex, canonical, hreflang, redirects, JSON-LD and rich results, Core Web Vitals, Search Console exports, relaunch or domain move, shop and local SEO, Discover, AI Overviews and AI Mode. Also for checking what a web source says, extracting page data with sources, and careful browser steps in Search Console or on a site. Typical requests: "Warum findet Google meine Seite nicht?", "Mach SEO für meine Website", "Schreib mir Title und Description", "SEO vor dem Relaunch prüfen", "Compare GSC clicks". Excludes paid ads, internal site search, app store optimization, generic browsing and unrelated file or code tasks.'
 compatibility: 'Claude.ai with code execution or Claude Code. Offline scripts use Python 3.9+ standard library. Optional local preview needs Node.js, Playwright and Chromium. Online checks require permitted network access.'
 license: 'PolyForm Shield 1.0.0 with additional permissions, see LICENSE.txt. Archived Google documentation is CC BY 4.0, see references/attribution.md.'
 metadata:
-  version: "8.3.0"
+  version: "9.0.0"
   author: "Paul Gottschalk"
 ---
 
@@ -27,19 +27,23 @@ Take the first row that fits and read only what it links. Combine rows when the 
 | Request | Start here |
 |---|---|
 | “Google can’t find my page” | [Missing page](#missing-page) |
-| “Check my website”, with a URL | [Live page check](references/live-page.md) |
+| “Do SEO for my site”, “rank better”, a whole site that brings few visitors | [Make the site stronger](references/grow.md) |
+| “Is this page all right?”, with a URL | [Live page check](references/live-page.md) |
 | “Can this go live?”, with files, a repository or a ZIP | [Release check](#release-check) |
 | “Why are we losing clicks?” | [Lost clicks](#lost-clicks) |
-| “Make it better”, new page, title, description, content | [Create or improve a page](references/improve.md) |
+| One new or weak page, title, description, content | [Create or improve a page](references/improve.md), with the [blueprint](references/blueprints.md) for its type |
+| Search Console export without a question, “what should I work on?” | [Opportunities](references/grow.md), step 2 |
 | Rich results, JSON-LD, product or event data | [Feature fields](references/features.md), then the [structured data guide](references/structured.md) |
 | Relaunch, new domain, new URLs, shop launch | [Site changes](references/changes.md) |
 | AI Overviews, AI Mode, AI training | [Ranking and AI visibility](references/ranking.md), [controls](references/controls.md) |
 | Security warning, spam or manual action | [Safety](references/safety.md), [spam policies](references/ranking.md) |
 | “What does this source really say?”, a table or list to extract from web pages, an AI answer to verify | [Research and extraction](references/research.md) |
 | Steps to carry out in Search Console or on a website in a browser | [Browser operations](references/browser.md) |
+| Links from other sites, reviews, being known, visibility in AI answers | [Reputation](references/reputation.md) |
+| “Is that really proven?” | [Evidence](references/evidence.md) |
 | Backlog, little time, or shop, local and SaaS specifics | [Priorities](references/priorities.md) |
 
-For a small direct request, such as one title or one robots.txt rule, deliver it without an audit.
+For a small direct request, such as one title or one robots.txt rule, deliver it without an audit. For a broad one, deliver finished changes, not a list of advice. The first money page comes complete.
 
 ### Missing page
 
@@ -76,7 +80,7 @@ Start with [measurement](references/measurement.md). Match property, dates, sear
 
 ## Answer
 
-Lead with the decision. For a release that is go, hold or conditional. For a missing page it is the strongest observed cause or the first missing observation. For lost clicks it is any comparability problem, then periods, denominators and the measured difference. For copy it is the copy.
+Lead with the decision. For a release that is go, hold or conditional. For a missing page it is the strongest observed cause or the first missing observation. For lost clicks it is any comparability problem, then periods, denominators and the measured difference. For copy it is the copy. For a whole site it is what holds it back most and the three changes that matter most.
 
 List findings by impact, using only the findings the evidence supports. Each one needs:
 
