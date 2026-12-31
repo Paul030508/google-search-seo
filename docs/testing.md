@@ -33,7 +33,7 @@ The auditor, the site review, the guard and the claim check can report 229 findi
 
 The same run checks the skill itself: every local link, whether every guide is reachable from `SKILL.md`, the templates, and whether cited line numbers exist in the archived Google documents.
 
-**Known false alarms.** On the PostgreSQL 14 manual, 1,159 pages, `WORD_REPEATED` flags 63 reference pages that simply name their subject often, and two hints each from `PLACEHOLDER_TEXT` and `LINK_WRONG_PAGE` are wrong. Read these three as weak leads.
+**Known false alarms.** On the PostgreSQL 14 manual, 1,159 pages, `WORD_REPEATED` flags 21 reference pages that simply name their subject often, such as “materialized view”. Read this hint as a weak lead.
 
 ## Damaged inputs
 

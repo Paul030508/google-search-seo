@@ -24,7 +24,7 @@ EMPTY_LIST = re.compile(r"\b(?:no (?:products|results|items|posts|articles|entri
                         r"nothing (?:found|here yet)|0 (?:results|products|items)|keine (?:produkte|artikel|ergebnisse|beiträge|einträge|termine)(?: \w+)? ?(?:gefunden|vorhanden|verfügbar)?|coming soon)\b", re.I)
 PLACEHOLDER = re.compile(r"\b(?:lorem ipsum|dolor sit amet|your (?:text|title|heading|company name) (?:goes )?here|insert (?:text|title|image|name) here|"
                          r"placeholder text|sample text|text (?:goes|comes) here|hier (?:steht|folgt|kommt) (?:ihr |der |ein )?text|blindtext|mustertext|platzhaltertext)\b|"
-                         r"\[(?:insert|your|todo|tbd|name|city|company)[^\]]{0,40}\]|\{\{\s*[\w.]+\s*\}\}", re.I)
+                         r"\[(?:insert|your|todo|tbd|name|city|company)\b[^\]]{0,40}\]|\{\{\s*[\w.]+\s*\}\}", re.I)
 SOLD_OUT = re.compile(r"\b(?:sold out|out of stock|currently unavailable|no longer available|discontinued|ausverkauft|nicht (?:mehr )?(?:vorrätig|verfügbar|lieferbar|auf lager)|vergriffen|en rupture de stock|agotado|esaurito|uitverkocht)\b", re.I)
 IN_STOCK = re.compile(r"\b(?:in stock|available now|ready to ship|auf lager|sofort (?:lieferbar|verfügbar)|vorrätig|en stock|disponibile|op voorraad)\b", re.I)
 PAGING = re.compile(r"(?:/page/|/seite/|/p/|[?&](?:page|p|seite|paged)=)(\d+)", re.I)
@@ -166,6 +166,11 @@ def day(text):
 
 def plain(text):
     return " ".join(re.findall(r"[^\W_]+", text.casefold()))
+
+
+def written(text):
+    """The words with their signs, because pg_config and pg-config can be two things."""
+    return " ".join(text.casefold().split())
 
 
 def digits(text):
@@ -425,7 +430,7 @@ def check_links(site, note):
     owners = defaultdict(set)
     for url in site.public:
         page = site.pages[url]
-        for name in {plain(page["h1"]), plain(re.split(r"\s[|–—·]\s", page["title"])[0])}:
+        for name in {written(page["h1"]), written(re.split(r"\s[|–—·]\s", page["title"])[0])}:
             if len(name) >= 8 and " " in name:
                 owners[name].add(url)
     for url, page in site.pages.items():
@@ -435,7 +440,7 @@ def check_links(site, note):
                 note("CLICK_ONLY", url, f"{site.path(address)} is reached only through a click handler, no link on the site names it")
         wrong = None
         for link in page["out"]:
-            named = owners.get(plain(link["text"]), ())
+            named = owners.get(written(link["text"]), ())
             target = link["target"]
             if len(named) == 1 and link["content"] and target and target not in named and not wrong and url not in named:
                 meant = next(iter(named))
@@ -611,7 +616,7 @@ def check_words(site, note):
         if len(prose) >= 90 and count:
             word, often = count.most_common(1)[0]
             pair, twice = Counter(zip(prose, prose[1:])).most_common(1)[0]
-            if often >= 10 and often / len(prose) > 0.07 or twice >= 8 and 2 * twice / len(prose) > 0.09 and all(len(w) > 3 for w in pair):
+            if often >= 14 and often / len(prose) > 0.13 or twice >= 8 and 2 * twice / len(prose) > 0.09 and all(len(w) > 3 for w in pair):
                 shown, often = (" ".join(pair), twice) if twice > 0.6 * often else (word, often)
                 note("WORD_REPEATED", url, f"“{shown}” stands {often} times in {len(prose)} words of running text")
         declared, spoken_here = (page["parser"].lang or "").split("-")[0], page["speaks"]
