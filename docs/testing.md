@@ -10,21 +10,21 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 507 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 534 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
-| `site_review.py` | 63 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, markup prices that are not on the page, link suggestions, before and after comparison, damaged copies |
-| `seo_guard.py` | 48 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in four formats, collapsed titles, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
+| `site_review.py` | 70 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, markup prices that are not on the page, link suggestions, before and after comparison, damaged copies, language versions, error pages |
+| `seo_guard.py` | 67 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in five formats, collapsed titles, broken variables, address endings, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
 | `log_review.py` | 12 | Real and fake Googlebot, IPv6, several hosts, four log formats, errors, parameters, pages never requested, no visitor address in the output |
-| `site_crawl.py` | 17 | robots.txt, redirects, refusals, bot checks, rate limits, partial copies, against a temporary local server |
+| `site_crawl.py` | 18 | robots.txt, redirects, refusals, bot checks, rate limits, partial copies, a test server that names its public address, against a temporary local server |
 | `search_console_server.py` | 114 | Sign-in, expired access, refusals, lost answers, approval before every change, reports, the test for an effect, against an invented Google |
 | `gsc_opportunities.py` | 15 | Own click rates, chance findings, decimal commas, brand queries, several pages per query, unusable exports |
 | `gsc_compare.py` | 46 | English, German and French headers, conflicting filters, missing rows, duplicate columns, damaged ZIPs |
 | `check_updates.py` | 16 | Feed dates, gaps in the history, unknown entries, damaged feeds |
 
-The auditor, the site review and the guard can report 150 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
+The auditor, the site review and the guard can report 156 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
 
 The same run checks the skill itself: every local link, whether every guide is reachable from `SKILL.md`, the templates, and whether cited line numbers exist in the archived Google documents.
 
@@ -43,7 +43,7 @@ All 114 cases talk to a stand-in for Google that runs on the same computer. Beyo
 
 ## SEO guard on real documentation sites
 
-`tools/benchmark.py` downloads seven Ubuntu packages with the published documentation of PostgreSQL, Python and SQLite, checks their SHA-256 and runs three tests. It needs Debian or Ubuntu, about 45 MB and a few minutes. [benchmark.json](benchmark.json) holds the full result.
+`tools/benchmark.py` downloads seven Ubuntu packages with the published documentation of PostgreSQL, Python and SQLite, checks their SHA-256 and runs five tests. It needs Debian or Ubuntu, about 45 MB and a few minutes. [benchmark.json](benchmark.json) holds the full result.
 
 ```sh
 python3 tools/benchmark.py --check
@@ -74,24 +74,42 @@ All six were checked by hand and are real. The authors may well have wanted them
 | Same title on every page | 75 of 75 |
 | Structured data dropped | 75 of 75 |
 | Language version dropped | 75 of 75 |
+| Language link to the wrong address | 75 of 75 |
+| Broken variable in the title | 75 of 75 |
 | All links to a page removed | 75 of 75 |
 
 The sites have no hreflang and hardly any structured data, so the test adds some to the drawn pages first.
 
-**3. Harmless edits.** Added sentences, reworded titles, new class names and file versions, removed whitespace, pages moved with a redirect, cart and sorting blocked in robots.txt, new linked pages. Each was applied to all three sites, 2,524 pages together. Blocked by mistake: 0.
+**3. Harmless edits.** Added sentences, reworded titles, new class names and file versions, removed whitespace, links written without `.html`, pages moved with a redirect, cart and sorting blocked in robots.txt, new linked pages. Each was applied to all three sites, 2,524 pages together. Blocked by mistake: 0.
 
-**4. Known gaps.** The guard is not built for these, and the numbers show it.
+**4. Mistakes that only bring a note.** Both also happen on purpose, so the guard mentions them and lets the build pass.
+
+| Mistake | Mentioned |
+| --- | ---: |
+| Field emptied inside structured data | 75 of 75 |
+| Title replaced by a meaningless but unique one | 28 of 75 |
+
+The title is compared with the main heading. Where page and title never shared a word, or the page has no heading, nothing is said.
+
+**5. Known gaps.** The guard is not built for these, and the numbers show it.
 
 | Mistake | Noticed |
 | --- | ---: |
-| Every fourth paragraph removed | 18 of 75 |
-| Language link with the right code and a wrong address | 0 of 75 |
-| Field emptied inside structured data | 0 of 75 |
-| Title replaced by a meaningless but unique one | 0 of 75 |
+| Every fourth paragraph removed | 65 of 75 |
+| Every digit in the text changed | 7 of 75 |
+| All images removed | 0 of 75 |
 
-**Tried once by hand.** On a small site built with Astro, a new style and a new site name in every title passed. A layout with noindex and the same title everywhere was blocked, and so was a renamed page. Other generators have not been tried.
+Missing paragraphs are noticed here because they are missing on 25 pages at once. On a single page they pass.
 
-**How to read this.** Mistakes, harmless edits and rules come from the same author. Tests 2 and 3 show that the guard does what it says. They do not show how often it is right on your site. All three sites are technical documentation. Shops and news sites, with prices, dates and stock that change daily, are not covered. During development the first run reported 74 of 75 removed links. The missing one was a mistake in the test, not in the guard: one link was written in a way the test did not remove.
+**Tried once by hand with six generators.** In December 2026 the guard and the site review ran on small sites built with Astro, Next.js, Nuxt, Eleventy, VitePress and Docusaurus. That is no measurement, but it exposed mistakes that the three documentation sites could not show:
+
+- Sites that serve `about.html` as `/about` were read under the wrong address. The guard recognised 1 of 28 Next.js pages in the sitemap, now 28 of 28.
+- The review judged error pages as pages, called German and English versions copies of each other, and treated tag lists as articles without an author.
+- A copy from a local server missed 12 of the 28 pages, because its sitemap names the public address. `--public-url` solves that, and copy and build now agree.
+
+In the Next.js shop, three slips were then built in. A renamed data field put “undefined” into 12 titles, a wrong path went into 12 language links, and a setting changed how addresses end. All three were blocked. In the Astro site, a new style and a new site name in every title passed. Each mistake of the tools has an offline case now.
+
+**How to read this.** Mistakes, harmless edits and rules come from the same author. Tests 2 to 5 show that the guard does what it says. They do not show how often it is right on your site. All three sites are technical documentation. Shops and news sites, with prices, dates and stock that change daily, are not covered. During development the first run reported 74 of 75 removed links. The missing one was a mistake in the test, not in the guard: one link was written in a way the test did not remove. For version 9.3.0 the edit with links without `.html` was added. Its first run blocked 14 pages by mistake, because `/folder/index` was not understood as the folder. That is repaired.
 
 Superseded packages can disappear from the archive. Then `--check` stops at the download, and the stored result can no longer be repeated in full.
 

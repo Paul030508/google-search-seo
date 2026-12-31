@@ -1,5 +1,19 @@
 # Changelog
 
+## 9.3.0
+
+Built and tested with real site generators. Next.js, Nuxt, Eleventy, VitePress and Docusaurus exposed mistakes that documentation sites could not. [What was tried](docs/testing.md#seo-guard-on-real-documentation-sites)
+
+- Guard, new and blocking: language links to a missing page or another host, broken variables such as “undefined” in titles, headings and descriptions, and addresses whose ending changed.
+- Guard, new as notes: fields missing or empty in structured data, titles that no longer match their heading, and text missing on many pages at once.
+- Guard: read redirects from `netlify.toml`. The lock now also holds language links and structured data fields. Old locks still work, but the new checks need a lock saved with this version.
+- Guard and review, repaired: sites that serve `about.html` as `/about` were read under the wrong address, and error pages counted as pages.
+- Guard, repaired: a link to `/folder/index` did not count as a link to that folder, and a moved page with a working redirect was called unlinked.
+- Site review, repaired: language versions are no longer called duplicates, tag and author lists are no longer called articles or doorway pages, and invisible characters in headings no longer hide the topic. Link suggestions come from the original post instead of its preview in a list.
+- `site_crawl.py --public-url` copies a site from your own test server under its public address. Before, pages that only the sitemap names were missed there. On your own server it no longer pauses and copies up to 5,000 pages.
+- The [live demo](https://paul030508.github.io/google-search-seo/) shows what the guard says to four changes in one pull request. Its texts are real output, which a test compares on every change.
+- The suite grew from 507 to 534 offline cases and from 150 to 156 finding codes.
+
 ## 9.2.0
 
 What was repaired now stays repaired.

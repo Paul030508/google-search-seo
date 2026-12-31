@@ -23,18 +23,22 @@ from urllib.parse import unquote, urljoin, urlsplit
 
 from seo_audit import blocked_by, deployment_url, web_rules
 from site_crawl import sitemap_urls
-from site_review import load_site, schema_types, words
+from site_review import load_site, terms, words
 
-FORMAT = 1
+FORMAT = 2  # Format 1 had no addresses in hreflang and no fields in schema. It can still be compared.
 MOST_PAGES = 50_000
 # Types behind Google's rich results (references/features.md). Losing a nested helper type is no event.
 RICH = set("""Article BlogPosting NewsArticle BreadcrumbList Product ProductGroup Offer AggregateOffer AggregateRating Review Event JobPosting
 Recipe VideoObject Organization LocalBusiness WebSite SoftwareApplication WebApplication MobileApplication Dataset QAPage DiscussionForumPosting
 ProfilePage ItemList Course Book Movie""".split())
 
+# What a template prints when a value is missing. A page about “null” may exist, so only a change to it counts.
+BROKEN = re.compile(r"\[object \w+\]|\{\{[^{}]*\}\}|\$\{[^{}]*\}|<%.*?%>|(?:^|(?<=[\s|:–—-]))(?:undefined|null|NaN)(?=$|[\s|:,.–—-])")
+
 # code: (blocks the build, what it means, what to do)
 CHECKS = {
     "PAGE_LOST": (True, "The page is gone and nothing redirects its address.", "Restore the page, or redirect it to its real successor."),
+    "ADDRESS_CHANGED": (True, "The page is still there, but its address ends differently.", "Check that the old address redirects. Many hosts do that for a slash, few for .html. Then save a new lock."),
     "REDIRECT_DEAD": (True, "The old address redirects to a missing or excluded page.", "Point the redirect at a page that exists and may be indexed."),
     "NOINDEX_ADDED": (True, "The page was open to Google and now carries noindex.", "Remove the noindex. It often comes from a staging setting or a shared layout."),
     "ROBOTS_BLOCKED": (True, "robots.txt now keeps Googlebot out.", "Remove the rule. Google cannot read a page it may not request."),
@@ -44,8 +48,13 @@ CHECKS = {
     "TITLES_COLLAPSED": (True, "Pages that had their own titles now share one.", "Check the template. It probably lost the page name."),
     "LINKS_LOST": (True, "No page links here any more.", "Restore the link, for example in the menu, the hub or the pagination."),
     "HREFLANG_LOST": (True, "Language versions are no longer named.", "Restore the missing hreflang entries on this page and on the pages they name."),
+    "HREFLANG_AWAY": (True, "A language link now names a missing page or another host.", "Point the hreflang entry at the page that exists."),
+    "BROKEN_TEXT": (True, "Title, heading or description shows a broken variable.", "Repair the template. The value it prints is missing."),
     "SCHEMA_LOST": (True, "Structured data for a rich result is gone.", "Restore the markup, or save a new lock if you removed it on purpose."),
     "CONTENT_SHRUNK": (False, "More than half of the words are gone.", "Confirm that the text was shortened on purpose."),
+    "TEXT_BLOCK_LOST": (False, "Many pages lost a part of their text at the same time.", "Check the template or component that filled this part."),
+    "TITLE_OFF_TOPIC": (False, "The title no longer shares a word with the unchanged heading.", "Read the title without the page. It should still name the topic."),
+    "SCHEMA_FIELD_LOST": (False, "Fields are missing or empty in structured data.", "Compare with the fields Google requires for this type."),
     "NOINDEX_REMOVED": (False, "The page was excluded and is now open to Google.", "Confirm that the public may find it."),
     "ROBOTS_OPENED": (False, "robots.txt no longer keeps Googlebot out of this page.", "Confirm that it may be crawled."),
     "CANONICAL_LOST": (False, "The page no longer names its own canonical.", "Restore it, so that copies with parameters stay assigned to this page."),
@@ -76,7 +85,7 @@ def wildcard(pattern):
 
 
 class Redirects:
-    """Rules from Netlify or Cloudflare _redirects, vercel.json or a CSV with the columns from and to."""
+    """Rules from Netlify or Cloudflare _redirects, netlify.toml, vercel.json or a CSV with the columns from and to."""
 
     def __init__(self):
         self.exact, self.patterns = {}, []
@@ -94,6 +103,12 @@ class Redirects:
             for rule in json.loads(text).get("redirects", []):
                 if not rule.get("has") and not rule.get("missing"):  # Conditional rules do not hold for everyone.
                     self.add(rule["source"], rule["destination"])
+        elif path.suffix == ".toml":
+            for table in re.split(r"(?m)^\s*(?=\[)", text):
+                if re.match(r"\[\[\s*redirects\s*\]\]", table):
+                    values = {k: a or b or c for k, a, b, c in re.findall(r"""(?m)^\s*(\w+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s#]+))""", table)}
+                    if values.get("status", "301").startswith("3") and "from" in values and "to" in values and not {"conditions", "query"} & set(values):
+                        self.add(values["from"], values["to"])
         elif path.suffix.lower() == ".csv":
             for row in csv.reader(text.splitlines()):
                 if len(row) >= 2 and (row[0].startswith("/") or "://" in row[0]):
@@ -133,6 +148,28 @@ def header_noindex(target):
     return rules
 
 
+def rich_fields(blocks):
+    """{type: fields with a value} for types behind rich results. With several items of a type only fields that all of them have."""
+    found, pending = {}, []
+    for text in blocks:
+        try:
+            pending.append(json.loads(text))
+        except (ValueError, RecursionError):
+            continue
+    while pending:
+        node = pending.pop()
+        if isinstance(node, list):
+            pending += node
+        elif isinstance(node, dict):
+            kinds = node.get("@type", [])
+            filled = {k for k, v in node.items() if not k.startswith("@") and v not in ("", None, [], {})}
+            for kind in kinds if isinstance(kinds, list) else [kinds]:
+                if isinstance(kind, str) and kind in RICH:
+                    found[kind] = found.get(kind, filled) & filled
+            pending += [v for v in node.values() if isinstance(v, (dict, list))]
+    return {kind: sorted(fields) for kind, fields in sorted(found.items())}
+
+
 def listed_pages(root, base, robots_text):
     """Addresses in the sitemaps that are part of the copy."""
     names, seen, found = {"sitemap.xml", "sitemap_index.xml", "sitemap-index.xml"}, set(), set()
@@ -162,6 +199,8 @@ def snapshot(target, base):
     rules = web_rules(robots_text.splitlines())
     excluded = header_noindex(target)
     listed, has_sitemap = listed_pages(root, base, robots_text)
+    # The sitemap may write /page/ or /page.html for the same file.
+    listed |= {relative(resolve(base, None, urljoin(base, p))[1], base) for p in listed if p}
     links, targets = defaultdict(set), {}
     for url, page in pages.items():
         out = set()
@@ -193,17 +232,22 @@ def snapshot(target, base):
             canonical="self" if same else relative(canonical, base) if parser.canonical else None,
             title=page["title"], h1=page["h1"], description=bool(parser.description),
             words=sum(len(words(b["text"])) for b in parser.blocks if b["region"] == region),
-            hreflang=sorted({code for code, href in parser.hreflang if href}), schema=sorted(schema_types(parser.jsonld) & RICH),
+            hreflang={code: relative(resolve(url, parser.base, href)[1] or resolve(url, parser.base, href)[0], base) for code, href in sorted(parser.hreflang) if href},
+            schema=rich_fields(parser.jsonld),
             linked_from=len(links[url]), clicks=depth.get(url), sitemap=path in listed)
+        broken = {name: hit[0] for name, text in (("title", page["title"]), ("heading", page["h1"]), ("description", parser.description))
+                  for hit in [BROKEN.search(text)] if hit}
+        if broken:
+            record["broken"] = broken
         if refresh:
             record["redirect"] = relative(urljoin(url, refresh[1].strip()), base)
         result[path] = record
-    return dict(format=FORMAT, base_url=base, has_sitemap=has_sitemap, pages=result), (pages, resolve, facts)
+    return dict(format=FORMAT, base_url=base, source=facts["kind"], has_sitemap=has_sitemap, pages=result), (pages, resolve, facts)
 
 
 def read_lock(path):
     lock = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(lock, dict) or lock.get("format") != FORMAT or not isinstance(lock.get("pages"), dict):
+    if not isinstance(lock, dict) or lock.get("format") not in {1, FORMAT} or not isinstance(lock.get("pages"), dict):
         raise ValueError(f"{path} is not a lock file of this version. Save a new one with --save.")
     return lock
 
@@ -218,7 +262,13 @@ def write_lock(path, lock):
 
 def compare(old, new, redirects, moved=lambda path: None):
     """Return (code, address, detail) for every change that matters."""
-    found, before, after = [], old["pages"], new["pages"]
+    found, before, after = [], old["pages"], dict(new["pages"])
+    if "crawl" not in (old.get("source"), new.get("source")):
+        # The same file, once called /page.html and once /page, because the links to it are written differently.
+        for path in before:
+            twin = path[:-5] if path.endswith(".html") else path + ".html"
+            if path not in after and twin in after and twin not in before:
+                after[path] = after.pop(twin)
     own = {urlsplit(old["base_url"]).netloc, urlsplit(new["base_url"]).netloc}
 
     def note(code, path, detail=""):
@@ -230,7 +280,7 @@ def compare(old, new, redirects, moved=lambda path: None):
         if parts.netloc and parts.netloc not in own:
             return None
         path = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
-        for name in (path, path.rstrip("/") + "/", path.rstrip("/"), path.rstrip("/") + ".html", re.sub(r"index\.html?$", "", path)):
+        for name in (path, path.rstrip("/") + "/", path.rstrip("/"), path.rstrip("/") + ".html", re.sub(r"index(\.html?)?$", "", path)):
             if name in after:
                 return name
         return None
@@ -257,8 +307,9 @@ def compare(old, new, redirects, moved=lambda path: None):
         parts = urlsplit(value or "")
         return "self" if parts.netloc in own and parts.path == path.split("?")[0] else value
 
+    trimmed, renamed = [], set()
     for path, was in before.items():
-        now = after.get(path)
+        now, twin = after.get(path), None
         if not public(was):
             if now and not now.get("redirect"):
                 if not was["index"] and now["index"]:
@@ -269,17 +320,23 @@ def compare(old, new, redirects, moved=lambda path: None):
         if now is None or now.get("redirect"):
             went, final, page = follow(path)
             outside = urlsplit(final).netloc and urlsplit(final).netloc not in own
-            if not went:
-                twin = at(path)
-                note("PAGE_LOST", path, f"was “{was['title'][:70]}”" if not twin else f"there is {twin}, so add a redirect, or compare two builds instead of a build and a crawl")
+            twin = at(path) if not went else None
+            renamed.add(page)  # Links that still name the old address reach it through the redirect.
+            if twin and twin != path and not after[twin].get("redirect"):
+                note("ADDRESS_CHANGED", path, f"→ {twin}")
+                renamed.add(twin)
+                now = after[twin]
+            elif not went:
+                note("PAGE_LOST", path, f"was “{was['title'][:70]}”")
             elif not outside and (page is None or not after[page]["index"] or not after[page]["crawl"]):
                 note("REDIRECT_DEAD", path, f"→ {final}")
-            continue
+            if not twin or now is None or now.get("redirect"):
+                continue
         if not now["index"]:
             note("NOINDEX_ADDED", path)
         if not now["crawl"]:
             note("ROBOTS_BLOCKED", path)
-        named = canonical(now, path)
+        named = canonical(now, path) if not twin else "self"
         if named not in (None, "self"):
             note("CANONICAL_AWAY", path, f"→ {named}")
         elif was["canonical"] and not named:
@@ -294,12 +351,34 @@ def compare(old, new, redirects, moved=lambda path: None):
             note("HEADING_LOST", path, f"was “{was['h1'][:70]}”")
         if was["description"] and not now["description"]:
             note("DESCRIPTION_LOST", path)
+        for code, target in (was["hreflang"].items() if isinstance(was["hreflang"], dict) else ()):
+            fresh = now["hreflang"].get(code)
+            if not fresh or fresh == target:
+                continue
+            host, earlier = urlsplit(fresh).netloc, urlsplit(target).netloc
+            if host and host not in own | {earlier} or not host and target in before and at(fresh) is None and not redirects.target(fresh):
+                note("HREFLANG_AWAY", path, f"{code} → {fresh}")
+                break
+        for name, value in now.get("broken", {}).items():
+            if was.get("broken", {}).get(name) != value:
+                note("BROKEN_TEXT", path, f"{name} shows “{value}”")
+                break
         gone = sorted(set(was["hreflang"]) - set(now["hreflang"]))
         if gone:
             note("HREFLANG_LOST", path, "missing: " + ", ".join(gone[:6]) + (f" and {len(gone) - 6} more" if len(gone) > 6 else ""))
         gone = sorted(set(was["schema"]) - set(now["schema"]))
         if gone:
             note("SCHEMA_LOST", path, "missing: " + ", ".join(gone))
+        if isinstance(was["schema"], dict):
+            gone = [f"{kind}.{field}" for kind, fields in was["schema"].items() if kind in now["schema"] for field in fields if field not in now["schema"][kind]]
+            if gone:
+                note("SCHEMA_FIELD_LOST", path, "missing: " + ", ".join(gone[:6]))
+        if was["words"] >= 50 and was["words"] / 2 <= now["words"] <= 0.88 * was["words"]:
+            trimmed.append((path, f"{was['words']} words before, {now['words']} now"))
+        if was["title"] != now["title"] and was["h1"] == now["h1"]:
+            heading = set(terms(now["h1"]))
+            if heading & set(terms(was["title"])) and not heading & set(terms(now["title"])) and now["title"]:
+                note("TITLE_OFF_TOPIC", path, f"“{now['title'][:50]}” above “{now['h1'][:50]}”")
         if was["linked_from"] and not now["linked_from"]:
             note("LINKS_LOST", path, f"{was['linked_from']} pages linked here before")
         elif was["linked_from"] >= 10 and now["linked_from"] < was["linked_from"] / 2:
@@ -308,6 +387,9 @@ def compare(old, new, redirects, moved=lambda path: None):
             note("DEEPER", path, f"{was['clicks']} clicks before, {now['clicks']} now")
         if was["sitemap"] and not now["sitemap"] and public(now):
             note("SITEMAP_DROPPED", path)
+    if len(trimmed) >= 5:  # One shorter page is an edit. Five at once are a template.
+        for path, detail in trimmed:
+            note("TEXT_BLOCK_LOST", path, detail)
     titles = defaultdict(list)
     for path, now in after.items():
         if path in before and public(before[path]) and now["title"]:
@@ -318,9 +400,13 @@ def compare(old, new, redirects, moved=lambda path: None):
             for path in paths:
                 note("TITLES_COLLAPSED", path, f"“{before[path]['title'][:50]}” became “{title[:50]}”")
     for path, now in after.items():
-        if path not in before and public(now) and not now["linked_from"] and now["clicks"] != 0:
+        unclear = {name: value for name, value in now.get("broken", {}).items() if not value.isalpha()}
+        if path not in before and public(now) and unclear:
+            note("BROKEN_TEXT", path, "{} shows “{}”".format(*next(iter(unclear.items()))))
+        if path not in before and path not in renamed and public(now) and not now["linked_from"] and now["clicks"] != 0:
             note("NEW_PAGE_UNLINKED", path)
-    return found
+    explained = {path for code, path, _ in found if code in {"TITLES_COLLAPSED", "BROKEN_TEXT"}}
+    return [f for f in found if f[0] != "TITLE_OFF_TOPIC" or f[1] not in explained]
 
 
 def section(path):
@@ -416,7 +502,7 @@ def main():
     cli.add_argument("--base-url", type=deployment_url, help="Public address of the build. A crawl folder knows its own")
     cli.add_argument("--save", type=Path, help="Write the present state to this lock file")
     cli.add_argument("--against", type=Path, help="Lock file or folder with the earlier state")
-    cli.add_argument("--redirects", type=Path, action="append", default=[], help="_redirects, vercel.json or a CSV with from,to. A _redirects file inside the build is read by itself")
+    cli.add_argument("--redirects", type=Path, action="append", default=[], help="_redirects, netlify.toml, vercel.json or a CSV with from,to. A _redirects file inside the build is read by itself")
     cli.add_argument("--allow", action="append", default=[], metavar="CODE[:/path/*]", help="Accept one deliberate change")
     cli.add_argument("--json", action="store_true")
     cli.add_argument("--github", action="store_true", help="Also write annotations and a job summary for GitHub Actions")

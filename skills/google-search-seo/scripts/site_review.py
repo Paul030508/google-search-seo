@@ -27,7 +27,7 @@ import zipfile
 import zlib
 
 from gsc_compare import load_table
-from seo_audit import SKIP_DIRS, VOID_TAGS, deployment_url
+from seo_audit import FALLBACK, SKIP_DIRS, VOID_TAGS, deployment_url
 
 BLOCKS = set("""address article aside blockquote body caption dd details dialog div dl dt fieldset figcaption figure footer
 form button h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul br""".split())
@@ -69,6 +69,9 @@ IDENTITY = re.compile(r"\b(?:about|team|company|who-we-are|über|ueber|uber|unte
 PRICE = re.compile(r"(?:[€$£]\s?\d|\d(?:[.,]\d{2})?\s?(?:€|EUR\b|USD\b|GBP\b|CHF\b))")
 BUY = re.compile(r"\b(?:add to (?:cart|basket|bag)|buy now|in den warenkorb|jetzt kaufen|ajouter au panier|añadir al carrito)\b", re.I)
 WORD = re.compile(r"[^\W_]+(?:[-'’][^\W_]+)*")
+# Lists of other pages. Their text repeats on purpose, and nobody signs them.
+ARCHIVE = re.compile(r"/(?:tags?|topics?|categor(?:y|ies)|kategorien?|schlagw(?:o|ö)rt(?:er)?|authors?|autor(?:en)?|archives?|archiv)(?:/|\.html?$|$)|/page/\d+", re.I)
+INVISIBLE = re.compile("[\u00ad\u200b\u2060\ufeff]")  # Soft hyphens and zero-width marks split words for a program, not for a reader.
 TIME_LIMIT = 300  # Seconds for the technical audit of a large copy.
 
 # code: (stage, evidence line in references/evidence.md, action, retest)
@@ -166,6 +169,10 @@ def terms(text):
     return [stem(w) for w in words(text) if w not in STOP and (len(w) > 2 or w.isdigit())]
 
 
+def tidy(text):
+    return " ".join(INVISIBLE.sub("", text).split())
+
+
 def title_parts(title):
     return [part.strip().casefold() for part in re.split(r"\s[|–—·:-]\s|\s?\|\s?", title) if part.strip()]
 
@@ -190,7 +197,7 @@ class PageParser(HTMLParser):
         return self.stack[-1][1] or "content"
 
     def flush(self):
-        text = " ".join("".join(self.buffer).split())
+        text = tidy("".join(self.buffer))
         if text:
             self.blocks.append(dict(tag=self.block_tag or "div", text=text, region=self.block_region or self.region(),
                                     links=self.block_links))
@@ -280,12 +287,12 @@ class PageParser(HTMLParser):
         if tag in {"title", "script"} and self.raw is not None:
             text = "".join(self.raw)
             if tag == "title":
-                self.title = self.title or " ".join(text.split())
+                self.title = self.title or tidy(text)
             elif "@type" in text or "@graph" in text:
                 self.jsonld.append(text)
             self.raw = None
         if tag == "a" and self.anchor:
-            link = dict(self.anchor, text=" ".join("".join(self.anchor["text"]).split()))
+            link = dict(self.anchor, text=tidy("".join(self.anchor["text"])))
             self.links.append(link)
             self.block_links.append(link)
             self.anchor = None
@@ -332,6 +339,27 @@ def build_url(base, rel):
     return urljoin(base, quote(rel))
 
 
+def clean_urls(pages):
+    """Builds with page.html that are served as /page, as Next.js and VitePress do. Return {address by file: public address}."""
+    flat = {u: re.sub(r"\.html?$", "", u) for u in pages if re.search(r"\.html?$", u)}
+    short, votes, own = {v: u for u, v in flat.items()}, Counter(), {}
+    for url, page in pages.items() if flat else ():
+        for link in page["parser"].links:
+            href = re.split(r"[?#]", link["href"], maxsplit=1)[0]
+            if re.search(r"\.html?$", href):
+                votes["file"] += 1
+            elif href:
+                try:
+                    votes["clean"] += urljoin(url, href) in short
+                except ValueError:
+                    continue
+        if url in flat and page["parser"].canonical:
+            path = urlsplit(page["parser"].canonical).path
+            own[url] = True if path == urlsplit(flat[url]).path else False if path == urlsplit(url).path else None
+    usual = votes["clean"] > votes["file"]
+    return {u: v for u, v in flat.items() if (usual if own.get(u) is None else own[u])}
+
+
 def load_site(target, base, most=5000):
     """Return pages keyed by address, a resolver for links and facts about the copy."""
     log = target / "crawl.json"
@@ -342,6 +370,8 @@ def load_site(target, base, most=5000):
         facts = dict(kind="crawl", complete=crawl["complete"], checked=crawl["checked"], robots=crawl["robots"],
                      known_but_not_fetched=crawl["known_but_not_fetched"], stopped=crawl["stopped"],
                      sitemap=set(crawl["sitemap_urls"]), problems=crawl["problems"], skipped=crawl["skipped"])
+        for entry in crawl["pages"] if crawl.get("server") else ():
+            entry.get("headers", {}).setdefault("content-encoding", "not known, copied from a test server")
         for hop in crawl["start_redirects"]:
             redirects[hop["url"]] = hop["to"]
             permanent |= {hop["url"]} if hop["status"] in {301, 308} else set()
@@ -393,10 +423,20 @@ def load_site(target, base, most=5000):
             page["local"] = None  # Kept beside the tree because two addresses share one file name.
         pages[url] = page
         aliases[url] = url
+    facts["fallback"] = []
     if facts["kind"] == "build":
+        # Error pages and app shells are files, but no pages that anyone should find.
+        for url in [u for u, p in pages.items() if FALLBACK.search(p["local"])]:
+            facts["fallback"].append(pages.pop(url)["local"])
+            del aliases[url]
+        if not pages:
+            raise ValueError("Only error pages found. Choose the deployed build.")
+        for old, new in clean_urls(pages).items():
+            pages[new] = dict(pages.pop(old), url=new)
+            aliases[old] = aliases[new] = new
         for url in list(pages):
             path = urlsplit(url).path
-            for variant in ((url.rstrip("/"), url + "index.html") if path.endswith("/") else (re.sub(r"\.html?$", "", url),)):
+            for variant in ((url.rstrip("/"), url + "index.html", url + "index") if path.endswith("/") else (re.sub(r"\.html?$", "", url),)):
                 aliases.setdefault(variant, url)
 
     def resolve(page_url, page_base, href):
@@ -425,6 +465,9 @@ def load_site(target, base, most=5000):
     home = resolve(home, None, home)[1] or home
     for page in pages.values():
         page["canonical"] = resolve(page["url"], page["parser"].base, page["parser"].canonical)[0]
+        versions = {code: resolve(page["url"], page["parser"].base, href)[1] for code, href in page["parser"].hreflang}
+        page["versions"] = set(versions.values()) - {None, page["url"]}
+        page["language"] = next((code for code, found in versions.items() if found == page["url"] and code != "x-default"), None)
     facts.update(base=base, home=home if home in pages else None, errors=errors, audit_target=audit_target)
     return pages, resolve, facts
 
@@ -515,6 +558,11 @@ def graph(pages, home):
     return incoming, context, depth, rank
 
 
+def translated(a, b):
+    """Whether two pages are language or country versions that hreflang keeps apart."""
+    return b["url"] in a["versions"] or a["url"] in b["versions"] or bool(a["language"] and b["language"] and a["language"] != b["language"])
+
+
 def similar_pages(pages):
     """Find groups whose main text is nearly the same, and the words that differ."""
     urls = [u for u, p in pages.items() if p["public"] and len(p["tokens"]) >= 40]
@@ -527,6 +575,8 @@ def similar_pages(pages):
                 continue
             if pages[a]["canonical"] and pages[a]["canonical"] == pages[b]["canonical"]:
                 continue  # Already declared as versions of one page.
+            if translated(pages[a], pages[b]):
+                continue
             if sum((bags[a] & bags[b]).values()) < 0.8 * longest or compared >= 3000:
                 continue
             compared += 1
@@ -570,9 +620,16 @@ def suggest_links(pages, home, context, rank, limit):
     vectors = {u: weights(u) for u in public}
     # Which text blocks hold a word. Without this index a site with 1,000 pages would take many minutes.
     holds = defaultdict(set)
+    # A blog index repeats the first lines of each post. The link belongs into the post.
+    origin = {}
+    for u in public:
+        path = urlsplit(u).path
+        key = (bool(ARCHIVE.search(path)), -path.strip("/").count("/") if path.strip("/") else 1, u)
+        for block in pages[u]["main"]:
+            origin[block["text"]] = min(origin.get(block["text"], key), key)
     for place, u in enumerate(public):
         for number, block in enumerate(pages[u]["main"]):
-            if not block["tag"].startswith("h") and block["tag"] not in {"pre", "code"}:
+            if not block["tag"].startswith("h") and block["tag"] not in {"pre", "code"} and origin[block["text"]][2] == u:
                 for t in set(terms(block["text"])):
                     holds[t].add((place, number))
     result = []
@@ -661,8 +718,8 @@ def check_page(page, home, note):
     if page["utility"] or not count and p.counts["jsonld"] == 0 and not p.blocks:
         return
     media = sum(p.counts["main_" + kind] for kind in ("table", "video", "iframe", "form", "canvas", "audio"))
-    article = bool(page["types"] & {"Article", "BlogPosting", "NewsArticle"}) or (
-        p.counts["main_article"] == 1 and p.counts["main_time"] > 0) or bool(re.search(r"/(?:blog|news|ratgeber|magazin|guides?|articles?)/[^/]+", url))
+    article = not ARCHIVE.search(urlsplit(url).path) and (bool(page["types"] & {"Article", "BlogPosting", "NewsArticle"}) or (
+        p.counts["main_article"] == 1 and p.counts["main_time"] > 0) or bool(re.search(r"/(?:blog|news|ratgeber|magazin|guides|articles?)/[^/]+", url)))
     # Short is fine when the page states facts or leads somewhere. Google sets no word count.
     if count < 80 and not media and not re.search(r"\d", page["body"]) and sum(link["content"] for link in page["out"]) < 5:
         note("THIN_MAIN", url, f"{count} words of page-specific text and no figure, table, form or video")
@@ -690,7 +747,7 @@ def check_page(page, home, note):
         shown = (hero["src"] or hero["data_src"])[:90]
         if hero["data_src"] and (not hero["src"] or hero["src"].startswith("data:")):
             note("HERO_NOT_IN_HTML", url, shown)
-        elif hero["lazy"]:
+        elif hero["lazy"] and not hero["src"].startswith("data:"):
             note("HERO_LAZY", url, shown)
     unsized = [i for i in photos if i["src"] and not (i["width"] and i["height"]) and "aspect-ratio" not in i["style"]
                and not re.search(r"\.svg(?:$|\?)|avatar|icon|logo", i["src"].lower())]
@@ -816,7 +873,7 @@ def review(target, base, gsc=None, limit=12):
         differing = sorted(group["differing"])
         swapped = len(group["urls"]) >= 2 and 0 < len(differing) <= 6 * len(group["urls"])
         named = any(set(terms(pages[u]["h1"] + " " + pages[u]["title"])) & {stem(w) for w in differing} for u in group["urls"])
-        code = "SWAPPED_NAMES" if swapped and named else "NEAR_DUPLICATE"
+        code = "SWAPPED_NAMES" if swapped and named and not any(ARCHIVE.search(urlsplit(u).path) for u in group["urls"]) else "NEAR_DUPLICATE"
         for other in group["urls"][1:]:
             note(code, other, "same group as " + urlsplit(group["urls"][0]).path)
         note(code, group["urls"][0], f"{len(group['urls'])} pages share at least {group['size'] * 100:.0f}% of their text: "
@@ -838,7 +895,7 @@ def review(target, base, gsc=None, limit=12):
             titles = [set(pages[u]["title_terms"]) for u in (a, b)]
             if all(titles) and len(titles[0] & titles[1]) < 0.5 * len(titles[0] | titles[1]):
                 continue  # The heading repeats a slogan or a section name. The titles tell the pages apart.
-            if a in alike and alike[a] == alike.get(b) or len(left & right) < 2 or home in (a, b) or (
+            if translated(pages[a], pages[b]) or a in alike and alike[a] == alike.get(b) or len(left & right) < 2 or home in (a, b) or (
                     pages[a]["canonical"] and pages[a]["canonical"] == pages[b]["canonical"]):
                 continue
             if len(left & right) / len(left | right) >= 0.75:
@@ -852,7 +909,7 @@ def review(target, base, gsc=None, limit=12):
                 note("DEEP_PAGE", url, f"{depth[url]} clicks from the home page")
             hub = len({link["target"] for link in page["out"] if link["content"] and link["target"]}) >= 3
             if url in depth and not hub and not context[url] and len(main_pages) >= 4 and facts["complete"]:
-                note("NO_CONTEXT_LINK", url, f"{len(incoming[url])} pages link here, none from their content")
+                note("NO_CONTEXT_LINK", url, f"{len(incoming[url])} page{'s link' if len(incoming[url]) != 1 else ' links'} here, none from {'their' if len(incoming[url]) != 1 else 'its'} content")
     for url in pages:
         page = pages[url]
         moved = [link for link in page["out"] if link["moved"] and not UTILITY.search(urlsplit(link["address"]).path.replace("_", "-"))]
@@ -869,15 +926,19 @@ def review(target, base, gsc=None, limit=12):
 
     strength = {u: i for i, u in enumerate(sorted(pages, key=lambda u: (-impressions.get(u, 0), -rank[u], u)))}
     plan = []
-    grouped, by_file = defaultdict(list), {p["local"]: u for u, p in pages.items() if p["local"]}
+    grouped, sizes, by_file = defaultdict(list), Counter(), {p["local"]: u for u, p in pages.items() if p["local"]}
     for f in audit:
         if f["code"] in AUDIT_FIRST | AUDIT_TOPIC:
             names = f["file"].split(", ") if f["code"].startswith(("DUPLICATE_", "CANONICAL_SHARED")) else [f["file"]]
+            names = [name for name in names if name not in facts["fallback"]]
             grouped[f["code"]] += [(by_file.get(name, name), f["message"][:200]) for name in names]
+            total = re.search(r"across (\d+) files|^(\d+) pages", f["message"]) if len(names) > 1 else None
+            sizes[f["code"]] += int(total[1] or total[2]) if total else 0
     for code, items in grouped.items():
         # A deliberate noindex is normal, so ask before calling it a defect.
-        shared_by = [int(m[1]) for m in (re.search(r"across (\d+) files", d) for d in {d for _, d in items}) if m]
-        plan.append(dict(stage=1 if code in AUDIT_FIRST else 2, code=code, pages=sum(shared_by) or len({u for u, _ in items}), evidence="Google",
+        if not items:
+            continue
+        plan.append(dict(stage=1 if code in AUDIT_FIRST else 2, code=code, pages=sizes[code] or len({u for u, _ in items}), evidence="Google",
                          action=AUDIT_ACTIONS[code], retest="Repeat the audit.",
                          examples=[dict(page=u, detail=d) for u, d in items[:3]], where=[u for u, _ in items]))
     for code, items in found.items():
@@ -899,6 +960,8 @@ def review(target, base, gsc=None, limit=12):
     for key in ("known_but_not_fetched", "stopped"):
         if facts.get(key):
             scope[key] = facts[key]
+    if facts["fallback"]:
+        scope["error_pages_left_out"] = facts["fallback"]
     if not home:
         scope["note"] = "No home page in this copy, so click depth is unknown."
     if gsc:

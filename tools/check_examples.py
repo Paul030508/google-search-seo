@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 
+import render_demo
 import render_terminal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,6 +119,7 @@ done = subprocess.run([*guard, "build", "--base-url", site_url, "--against", "se
                       cwd=example, timeout=30, env={**os.environ, "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"})
 assert done.returncode == 1, done.stderr
 assert done.stdout == (example / "output.txt").read_text(encoding="utf-8"), "Save the new output as examples/guard/output.txt"
+assert render_demo.draw() == (ROOT / "docs/index.html").read_text(encoding="utf-8"), "Run tools/render_demo.py"
 assert render_terminal.draw() == render_terminal.TARGET.read_text(encoding="utf-8"), "Run tools/render_terminal.py"
 with tempfile.TemporaryDirectory() as tmp:
     fresh = Path(tmp) / "lock.json"

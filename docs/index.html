@@ -4,11 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Google Search SEO for Claude · Interactive examples</title>
-  <meta name="description" content="Try a noindex release check and compare Search Console clicks in two sample exports. Install the skill in Claude Code or Claude.ai, or run the checks with Python.">
+  <meta name="description" content="Switch on a careless change and see what the SEO guard reports before the release. Then install the skill in Claude Code or Claude.ai, or run the checks with Python.">
   <meta name="theme-color" content="#ffffff">
   <meta name="author" content="Paul Gottschalk">
   <meta property="og:title" content="Google Search SEO for Claude">
-  <meta property="og:description" content="Two pages have noindex. Which one would you change? Try a release check without an account.">
+  <meta property="og:description" content="Four changes in one pull request. Which would you let through? See what the SEO guard says, without an account.">
   <link rel="canonical" href="https://paul030508.github.io/google-search-seo/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://raw.githubusercontent.com/Paul030508/google-search-seo/main/docs/preview.png">
@@ -98,6 +98,14 @@
     pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.75; font-size: 14px; min-width: 0 }
     .copyline button { padding: 7px 12px; background: white; border: 1px solid var(--rule) }
     .foot { border-top: 1px solid var(--rule); padding: 21px 0 32px; flex-wrap: wrap }
+    .change-row { grid-template-columns: 1fr 160px; padding-block: 12px }
+    .change-row code { font-size: 15px; overflow-wrap: anywhere }
+    .change-row:has([aria-checked=true]) { background: var(--soft) }
+    #guard .intro + .change-row { border-top: 1px solid var(--rule) }
+    .terminal { margin-top: 20px; padding: 18px 20px; border-radius: 8px; background: #10251f; color: #b9cdc6; font-size: 13.5px; line-height: 1.6; min-height: 60px }
+    .terminal .bad { color: #ff9b8a; font-weight: 700 }
+    .terminal .ok, .terminal .repair { color: #9fe0b8 }
+    .terminal .code { color: #ffd08a; font-weight: 700 }
     @media (max-width: 820px) {
       #install { grid-template-columns: 1fr; gap: 10px }
       .row { grid-template-columns: 1fr 112px 214px; padding-inline: 8px }
@@ -113,6 +121,11 @@
       .row.head { display: none }
       .row { grid-template-columns: 1fr auto; gap: 9px 12px; padding: 15px 0 }
       .row.head + .row { border-top: 1px solid var(--rule) }
+      header nav { white-space: nowrap }
+      .change-row { padding-inline: 8px }
+      .change-row code { font-size: 13.5px }
+      .change-row .switch span { display: none }
+      .terminal { padding: 14px; font-size: 12px }
       .status { grid-column: span 2 }
       .scope { align-items: flex-start; flex-direction: column; gap: 9px }
       td, th { padding: 9px 5px }
@@ -152,7 +165,8 @@
       <div class="panel" id="demo" hidden>
         <div class="panel-head">
           <div class="controls">
-            <button data-panel="launch" aria-controls="launch" aria-pressed="true" data-de="Indexierung">Indexing</button>
+            <button data-panel="guard" aria-controls="guard" aria-pressed="true" data-de="Release-Schutz">Release guard</button>
+            <button data-panel="launch" aria-controls="launch" aria-pressed="false" data-de="Indexierung">Indexing</button>
             <button data-panel="clicks" aria-controls="clicks" aria-pressed="false">Search Console</button>
           </div>
           <button id="reset" aria-label="Reset example" title="Reset example">
@@ -161,7 +175,29 @@
             </svg>
           </button>
         </div>
-        <div id="launch">
+        <div id="guard">
+          <h1 data-de="Welche Änderung würdest du durchlassen?">Which change would you let through?</h1>
+          <p class="intro" data-de="Vier Änderungen aus einem Pull Request. Schalte sie ein und aus. Darunter steht, was seo_guard.py dazu meldet.">Four changes from one pull request. Switch them on and off. Below is what seo_guard.py reports.</p>
+          <div class="row change-row">
+            <div><code>_headers: /guides/* X-Robots-Tag: noindex</code><p data-de="Eine Header-Regel, die von Staging übernommen wurde.">A header rule copied from staging.</p></div>
+            <button class="switch" id="noindex" role="switch" aria-label="noindex header" aria-checked="false"><b></b><span data-de="im Build">in the build</span></button>
+          </div>
+          <div class="row change-row">
+            <div><code>/compressor-rental/ → /compressor-hire/</code><p data-de="Eine Seite umbenannt, alle Links angepasst.">A page renamed, all links updated.</p></div>
+            <button class="switch" id="rename" role="switch" aria-label="page renamed" aria-checked="false"><b></b><span data-de="im Build">in the build</span></button>
+          </div>
+          <div class="row change-row">
+            <div><code>canonical: staging.example.com/services/</code><p data-de="Eine Staging-Adresse in einem Canonical vergessen.">A staging address left in one canonical.</p></div>
+            <button class="switch" id="canonical" role="switch" aria-label="staging canonical" aria-checked="false"><b></b><span data-de="im Build">in the build</span></button>
+          </div>
+          <div class="row change-row">
+            <div><code>&lt;title&gt; Compressor repair within 48 hours …</code><p data-de="Ein neuer Titel für die Startseite.">A new title for the home page.</p></div>
+            <button class="switch" id="title" role="switch" aria-label="new title" aria-checked="false"><b></b><span data-de="im Build">in the build</span></button>
+          </div>
+          <pre class="terminal" id="terminal" role="status" tabindex="0" aria-label="seo_guard.py"></pre>
+          <a class="small-link" href="https://github.com/Paul030508/google-search-seo#stop-seo-regressions-in-pull-requests" data-de="So kommt der Schutz in deinen Pull Request">Add the guard to your pull requests</a>
+        </div>
+        <div id="launch" hidden>
           <h1 data-de="Welche Seite braucht noindex?">Which page needs noindex?</h1>
           <p class="intro" data-de="Schalte noindex für jede Seite einzeln um. Die Prüfung vergleicht das Beispiel-HTML mit deinem Ziel.">Toggle noindex on each page. The check compares the sample HTML with the goal for that page.</p>
           <div class="row head" aria-hidden="true">
@@ -246,6 +282,24 @@ python3 tools/check_examples.py</code></pre><button data-copy data-de="Kopieren"
     <a href="https://github.com/Paul030508/google-search-seo/issues/new?template=bug.yml" data-de="Fehlalarm melden">Report a false positive</a>
   </footer>
 </div>
+<script type="application/json" id="outputs">{
+"0000": "OK: no blocking change. Pages: 10 before, 10 now, 0 added, titles changed: 0.",
+"0001": "OK: no blocking change. Pages: 10 before, 10 now, 0 added, titles changed: 1.",
+"0010": "BLOCKED: 1 page at risk. Pages: 10 before, 10 now, 0 added, titles changed: 0.\n\nBLOCKING\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"0011": "BLOCKED: 1 page at risk. Pages: 10 before, 10 now, 0 added, titles changed: 1.\n\nBLOCKING\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"0100": "BLOCKED: 1 page at risk. Pages: 10 before, 10 now, 1 added, titles changed: 0.\n\nBLOCKING\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"0101": "BLOCKED: 1 page at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1.\n\nBLOCKING\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"0110": "BLOCKED: 2 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 0.\n\nBLOCKING\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"0111": "BLOCKED: 2 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1.\n\nBLOCKING\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1000": "BLOCKED: 4 pages at risk. Pages: 10 before, 10 now, 0 added, titles changed: 0.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1001": "BLOCKED: 4 pages at risk. Pages: 10 before, 10 now, 0 added, titles changed: 1.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1010": "BLOCKED: 5 pages at risk. Pages: 10 before, 10 now, 0 added, titles changed: 0.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1011": "BLOCKED: 5 pages at risk. Pages: 10 before, 10 now, 0 added, titles changed: 1.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1100": "BLOCKED: 5 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 0.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1101": "BLOCKED: 5 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1110": "BLOCKED: 6 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 0.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change.",
+"1111": "BLOCKED: 6 pages at risk. Pages: 10 before, 10 now, 1 added, titles changed: 1.\n\nBLOCKING\n  [NOINDEX_ADDED] All 4 pages in /guides/*. The page was open to Google and now carries noindex.\n      Fix: Remove the noindex. It often comes from a staging setting or a shared layout.\n      /guides/\n      /guides/compressor-noise/\n      /guides/compressor-size/\n  [CANONICAL_AWAY] 1 page. The canonical now names another address.\n      Fix: Point it back at the page itself, unless this page became a duplicate on purpose.\n      /services/  → https://staging.example.com/services/\n  [PAGE_LOST] 1 page. The page is gone and nothing redirects its address.\n      Fix: Restore the page, or redirect it to its real successor.\n      /compressor-rental/  was “Compressor rental in Leeds from £65 a day | Miller”\n\nIntended? Save the new state with --save seo.lock.json and commit it, so the reviewer sees the change."
+}</script>
 <script>
   "use strict";
   const byId = id => document.getElementById(id);
@@ -256,6 +310,30 @@ python3 tools/check_examples.py</code></pre><button data-copy data-de="Kopieren"
   const switches = [byId("pricing"), byId("preview")];
   const checked = node => node.getAttribute("aria-checked") === "true";
   const setSwitch = (node, state) => node.setAttribute("aria-checked", String(state));
+
+  // Written by tools/render_demo.py from real runs of the tool, one output for each combination.
+  const outputs = JSON.parse(byId("outputs").textContent);
+  const changes = ["noindex", "rename", "canonical", "title"].map(byId);
+  function renderGuard() {
+    const lines = outputs[changes.map(node => Number(checked(node))).join("")].split("\n");
+    byId("terminal").replaceChildren(...lines.map(line => {
+      const row = document.createElement("div");
+      const mark = line.match(/^(\s*)(BLOCKED|BLOCKING|OK|\[[A-Z_]+\]|Fix:)(.*)$/);
+      if (!mark) {
+        row.textContent = line || "\u00a0";
+        return row;
+      }
+      const word = document.createElement("span");
+      word.className = mark[2][0] === "[" ? "code" : mark[2] === "OK" ? "ok" : mark[2] === "Fix:" ? "repair" : "bad";
+      word.textContent = mark[2];
+      row.append(mark[1], word, mark[3]);
+      return row;
+    }));
+  }
+  changes.forEach(node => node.onclick = () => {
+    setSwitch(node, !checked(node));
+    renderGuard();
+  });
 
   function renderLaunch() {
     const [pricing, preview] = switches.map(checked);
@@ -324,8 +402,10 @@ python3 tools/check_examples.py</code></pre><button data-copy data-de="Kopieren"
   }
   all("input[name=scope]").forEach(node => node.onchange = renderClicks);
   byId("reset").onclick = () => {
-    if (byId("launch").hidden) document.querySelector('input[value="all"]').checked = true;
+    if (!byId("guard").hidden) changes.forEach((node, index) => setSwitch(node, !index));
+    else if (byId("launch").hidden) document.querySelector('input[value="all"]').checked = true;
     else switches.forEach(node => setSwitch(node, true));
+    renderGuard();
     renderLaunch();
     renderClicks();
   };
@@ -365,7 +445,9 @@ python3 tools/check_examples.py</code></pre><button data-copy data-de="Kopieren"
     setTimeout(() => { button.textContent = t("Copy", "Kopieren"); }, 2000);
   });
   renderLanguage();
-  if (params.get("demo") === "clicks") document.querySelector('[data-panel="clicks"]').click();
+  setSwitch(changes[0], true);
+  renderGuard();
+  if (["launch", "clicks"].includes(params.get("demo"))) document.querySelector(`[data-panel="${params.get("demo")}"]`).click();
   byId("lang").hidden = false;
   byId("demo").hidden = false;
 </script>

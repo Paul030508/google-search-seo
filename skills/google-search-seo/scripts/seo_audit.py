@@ -82,6 +82,10 @@ SHELL_TEXT_LIMIT = 50  # Characters of body text below which a scripted page loo
 LOCALE = re.compile(r"([a-z]{2})(?:-[a-z]{4})?(?:-([a-z]{2}))?")
 
 
+# Files a host shows for errors or as an app shell. They are not pages of the site.
+FALLBACK = re.compile(r"(?:^|/)(?:(?:404|500|_not-found|_error)(?:/index)?|200)\.html?$", re.I)
+
+
 def supported_locale(value):
     if value == "x-default":
         return True
@@ -454,7 +458,7 @@ def check_incoming_links(by_file, findings):
         return
     linked = {name for rel, page in by_file.items() for key in page["links"]
               for name in candidates(key) if name != rel}
-    missing = sorted(rel for rel in public if rel not in linked and rel not in {"index.html", "index.htm", "404.html", "404.htm", "404/index.html", "404/index.htm"})
+    missing = sorted(rel for rel in public if rel not in linked and rel not in {"index.html", "index.htm"} and not FALLBACK.search(rel))
     if missing:
         findings.append(Finding("INFO", ", ".join(missing[:4]), "NO_INCOMING_LINK",
             f"{len(missing)} of {len(public)} public pages have no static link from another page in this build. "
@@ -1106,10 +1110,12 @@ def run(args, stack):
         for field, rule in [("title", "G184"), ("description", "G185")]:
             groups = defaultdict(list)
             for page in pages:
-                if page[field] and not page["excluded"]:
+                if page[field] and not page["excluded"] and not FALLBACK.search(page["file"]):
                     groups[page[field]].append(page["file"])
             for group in groups.values():
-                if len(group) > 1:
+                # Language versions of one page may share a title, for example en-GB and en-US.
+                versions = {m["file"] for m in (match_page(href, args.base_url, by_file) for href in by_file[group[0]]["alternates"]) if m}
+                if len(group) > 1 and not set(group[1:]) <= versions:
                     findings.append(Finding("INFO", ", ".join(group[:4]), "DUPLICATE_" + field.upper(),
                                             f"Shared {field} across {len(group)} files. Check pagination and page purpose.", rule))
 

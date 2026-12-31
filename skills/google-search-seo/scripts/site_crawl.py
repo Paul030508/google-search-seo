@@ -6,6 +6,7 @@ server asks for less traffic. Writes OUT/site/ (HTML, robots.txt, sitemap.xml) a
 
 Usage:
     python3 scripts/site_crawl.py https://example.com/ OUT [--max-pages 40] [--delay 1.0]
+    python3 scripts/site_crawl.py http://127.0.0.1:3000/ OUT --allow-local --public-url https://example.com/
 """
 import argparse
 from collections import deque
@@ -181,13 +182,25 @@ def local_name(url):
     return "/".join(parts + ["index.html"])
 
 
-def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
+def swap_origin(url, source, target):
+    """The same address on the other host. Used when a test server names its public address in links and sitemaps."""
+    parts, old, new = urlsplit(url), urlsplit(source), urlsplit(target)
+    return urlunsplit((new.scheme, new.netloc, *parts[2:])) if parts.netloc == old.netloc else url
+
+
+def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, public_url=None):
     opener = build_opener(NoRedirect)
     start = clean(start)
     problems, pages, redirects = [], [], {}
     host = urlsplit(start).hostname
     if not allow_local and not public_host(host):
         raise ValueError(f"{host} is not a public address. Use --allow-local for your own test server.")
+
+    public_root = clean(urljoin(public_url, "/")) if public_url else None
+
+    def near(url):
+        """Requests go to the server that was named, even where the pages link to their public address."""
+        return swap_origin(clean(url), public_root, start) if public_root else clean(url)
 
     def polite(url):
         time.sleep(delay)
@@ -199,7 +212,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
         status, headers, body, ms = polite(current) if chain else fetch(opener, current, timeout)
         if status not in {301, 302, 303, 307, 308} or not headers.get("location"):
             break
-        target = clean(urljoin(current, headers["location"]))
+        target = near(urljoin(current, headers["location"]))
         chain.append(dict(url=current, status=status, to=target))
         redirects[current] = target
         if urlsplit(target).scheme not in {"http", "https"} or (
@@ -244,7 +257,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
     in_sitemap, todo, seen_maps = [], deque(listed or [root + "sitemap.xml"]), set()
     maps_read = 0
     while todo and maps_read < 6 and len(in_sitemap) < 5000:
-        address = clean(urljoin(root, todo.popleft()))
+        address = near(urljoin(root, todo.popleft()))
         if address in seen_maps or urlsplit(address).netloc != home.netloc:
             continue
         seen_maps.add(address)
@@ -262,7 +275,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
         found, children = sitemap_urls(body)
         if found and address == root + "sitemap.xml":
             (site / "sitemap.xml").write_bytes(body)
-        in_sitemap += [clean(urljoin(address, item)) for item in found if urlsplit(item).scheme in {"http", "https"}]
+        in_sitemap += [near(urljoin(address, item)) for item in found if urlsplit(item).scheme in {"http", "https"}]
         todo.extend(children)
 
     queue, seen = deque([current]), {current}
@@ -324,7 +337,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
             continue
         failures = 0
         if status in {301, 302, 303, 307, 308} and headers.get("location"):
-            target = clean(urljoin(url, headers["location"]))
+            target = near(urljoin(url, headers["location"]))
             entry["to"] = redirects[url] = target
             if target not in seen and wanted(target):
                 seen.add(target)
@@ -354,7 +367,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
             problems.append(dict(url=url, problem=f"HTML parser stopped: {error}"[:200]))
         for href in parser.found:
             try:
-                target = clean(urljoin(urljoin(url, parser.base or ""), href))
+                target = near(urljoin(urljoin(url, parser.base or ""), href))
             except (ValueError, UnicodeError):
                 continue
             if target not in seen and wanted(target):
@@ -366,6 +379,12 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local):
                   agent=AGENT, delay_seconds=delay, complete=not unfinished and not stopped,
                   known_but_not_fetched=unfinished, stopped=stopped, robots=robots, start_redirects=chain,
                   skipped=skipped, sitemap_urls=in_sitemap, pages=pages, problems=problems)
+    if public_root:
+        def far(url):
+            return swap_origin(url, root, public_root)
+        result.update(server=root, base_url=public_root, home=far(current), sitemap_urls=[far(u) for u in in_sitemap])
+        for entry in pages + chain + problems:
+            entry.update({key: far(entry[key]) for key in ("url", "to") if key in entry})
     (out / "crawl.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
     return result
 
@@ -376,25 +395,30 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument("url")
     cli.add_argument("out", type=Path, help="New folder for the copy")
-    cli.add_argument("--max-pages", type=int, default=40, help="1 to 500, default 40")
-    cli.add_argument("--delay", type=float, default=1.0, help="Seconds between requests, at least 0.5. robots.txt can raise it")
+    cli.add_argument("--max-pages", type=int, default=40, help="1 to 500, default 40. Up to 5000 on your own test server")
+    cli.add_argument("--delay", type=float, help="Seconds between requests, default 1, at least 0.5. robots.txt can raise it. No pause on your own test server")
     cli.add_argument("--timeout", type=float, default=20)
     cli.add_argument("--with-queries", action="store_true", help="Also follow addresses with a ? query")
     cli.add_argument("--allow-local", action="store_true", help="Permit your own test server on a private address")
+    cli.add_argument("--public-url", help="Address where these pages are published. Results then name it instead of the test server")
     args = cli.parse_args()
     if urlsplit(args.url).scheme not in {"http", "https"} or not urlsplit(args.url).hostname:
         cli.error("Give a full address such as https://example.com/")
     if urlsplit(args.url).username is not None:
         cli.error("Remove the credentials from the address")
-    if not 1 <= args.max_pages <= 500:
-        cli.error("--max-pages must be between 1 and 500")
-    if args.delay < 0.5 and not args.allow_local:
+    own = args.allow_local and not public_host(urlsplit(args.url).hostname)
+    if not 1 <= args.max_pages <= (5000 if own else 500):
+        cli.error("--max-pages must be between 1 and 500, or 5000 on your own test server")
+    if args.public_url and (urlsplit(args.public_url).scheme not in {"http", "https"} or not urlsplit(args.public_url).hostname):
+        cli.error("--public-url needs a full address such as https://example.com/")
+    args.delay = (0 if own else 1.0) if args.delay is None else args.delay
+    if args.delay < 0.5 and not own:
         cli.error("--delay must be at least 0.5 seconds on a public site")
     if args.out.exists():
         cli.error(f"{args.out} already exists. Choose a new folder.")
     try:
         result = crawl(args.url, args.out, args.max_pages, max(args.delay, 0), args.timeout,
-                       args.with_queries, args.allow_local)
+                       args.with_queries, args.allow_local, args.public_url)
     except (OSError, ValueError, zlib.error, http.client.HTTPException) as error:
         print(f"Crawl not completed: {error}", file=sys.stderr)
         return 2
@@ -404,7 +428,7 @@ def main():
     statuses = {}
     for page in result["pages"]:
         statuses[page["status"]] = statuses.get(page["status"], 0) + 1
-    print(f"Saved {sum('file' in p for p in result['pages'])} pages from {result['base_url']} to {args.out}. "
+    print(f"Saved {sum('file' in p for p in result['pages'])} pages from {result.get('server', result['base_url'])} to {args.out}. "
           f"Responses by status: {statuses}")
     if not result["complete"]:
         print(f"Partial copy: {result['known_but_not_fetched']} known addresses not fetched. {result['stopped'] or ''}".strip())

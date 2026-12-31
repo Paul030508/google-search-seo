@@ -36,11 +36,11 @@ Never post customer data, property URLs, real queries or credentials. Report vul
 | If you change | Also do this |
 | --- | --- |
 | A check in `scripts/` | Add a case to [validate_skill.py](skills/google-search-seo/scripts/validate_skill.py) that fails without your change, and a similar one that must stay clean. A finding code without a test fails the build. |
-| `seo_guard.py` | Add both cases to [guard_cases.py](skills/google-search-seo/scripts/guard_cases.py). If the output changes, save it again as `examples/guard/output.txt` and run `python3 tools/render_terminal.py`. |
+| `seo_guard.py` | Add both cases to [guard_cases.py](skills/google-search-seo/scripts/guard_cases.py). If the output changes, save it again as `examples/guard/output.txt` and run `python3 tools/render_terminal.py` and `python3 tools/render_demo.py`. |
 | SEO guidance | Link the official Google page and say when you read it. |
 | Files under `skills/` | Stage new files before running `package.py`. The ZIP contains tracked files only. |
 | `inspect_preview.cjs` | Run `node skills/google-search-seo/scripts/inspect_preview.cjs --self-test` with Playwright and Chromium installed. |
-| The demo in `docs/index.html` | Open it locally and try both reports in both languages. |
+| The demo in `docs/index.html` | Open it locally and try all three examples in both languages. The guard texts come from `tools/render_demo.py`, so never edit them by hand. |
 | A number in the documentation | `check_docs.py` compares it with the real test output. |
 
 Please leave generated files in `dist/` out of the commit. The Google archive is cited by line number, so discuss replacements in an issue first.

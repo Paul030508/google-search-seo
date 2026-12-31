@@ -1,6 +1,6 @@
 # Running the examples
 
-Five small, invented cases that show what the checks report and why. To try two of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
+Five small, invented cases that show what the checks report and why. To try three of them without installing anything, open the [live demo](https://paul030508.github.io/google-search-seo/).
 
 | Example | Shows | Exit code |
 | --- | --- | --- |

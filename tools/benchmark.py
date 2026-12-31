@@ -5,6 +5,7 @@
 
 Part 1 compares real, consecutive releases that this project had no hand in.
 Part 2 breaks a copy the way a bad deployment does, and part 3 applies harmless edits that must not block.
+Parts 4 and 5 measure mistakes that only bring a note, and mistakes the guard is not built for.
 Pages are drawn at random with a fixed seed. The sites are unpacked into a temporary folder and never changed in place.
 """
 import argparse
@@ -142,6 +143,18 @@ def one_title(site, base, paths):
     return "TITLES_COLLAPSED"
 
 
+def broken_title(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r"<title[^>]*>.*?</title>", "<title>undefined - Documentation</title>", html, count=1, flags=re.S | re.I))
+    return "BROKEN_TEXT"
+
+
+def wrong_language_target(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: re.sub(r'(hreflang="de" href=")[^"]+', r"\1https://staging.example.net/de/", html))
+    return "HREFLANG_AWAY"
+
+
 def lost_markup(site, base, paths):
     for p in paths:
         edit(page_file(site, base, p), lambda html: re.sub(r'<script type="application/ld\+json">.*?</script>', "", html, flags=re.S))
@@ -174,7 +187,7 @@ DEFECTS = {
     "noindex left in the layout": noindex, "noindex sent by a _headers file": header, "canonical points to staging": staging,
     "pages deleted without a redirect": deleted, "redirect to a missing page": bad_redirect, "text only after JavaScript": shell,
     "empty title": empty_title, "same title on every page": one_title, "structured data dropped": lost_markup,
-    "language version dropped": lost_language, "links to the pages removed": unlinked}
+    "language version dropped": lost_language, "language link to the wrong address": wrong_language_target, "broken variable in the title": broken_title, "links to the pages removed": unlinked}
 
 
 # Harmless edits. None of them may block.
@@ -224,11 +237,34 @@ def new_pages(site, base, paths):
         edit(source, at_end(f'<p><a href="extra-{number}.html">Extra topic {number}</a></p>'))
 
 
-HARMLESS = {"sentences added": wording, "titles reworded": new_titles, "new class names and asset versions": assets, "whitespace removed": whitespace,
+def without_ending(site, base, paths):
+    """Links to page instead of page.html, as after switching on clean addresses. The files stay the same."""
+    for file in site.rglob("*.htm*"):
+        text = file.read_text(encoding="utf-8", errors="surrogateescape")
+        file.write_text(re.sub(r"""(<a\b[^>]*?\bhref=["']?(?![\w+.-]*:|//)[^"'\s>#?]+?)\.html(?=["'#?\s>])""", r"\1", text, flags=re.I), encoding="utf-8", errors="surrogateescape")
+
+
+HARMLESS = {"links written without .html": without_ending, "sentences added": wording, "titles reworded": new_titles, "new class names and asset versions": assets, "whitespace removed": whitespace,
             "pages moved with working redirects": moved, "cart and sorting blocked in robots.txt": private_rule, "new linked pages": new_pages}
 
 
-# What the guard does not look at. Measured as well, so that nobody has to guess.
+# Real mistakes that also happen on purpose. The guard mentions them without blocking.
+def wrong_fields(site, base, paths):
+    for p in paths:
+        edit(page_file(site, base, p), lambda html: html.replace('"headline":"x"', '"headline":""'))
+    return "SCHEMA_FIELD_LOST"
+
+
+def wrong_name(site, base, paths):
+    for number, p in enumerate(paths):
+        edit(page_file(site, base, p), lambda html: re.sub(r"(<title[^>]*>).*?(</title>)", rf"\1Entry {number}\2", html, count=1, flags=re.S | re.I))
+    return "TITLE_OFF_TOPIC"
+
+
+NOTED = {"field emptied inside structured data": wrong_fields, "title replaced by a meaningless but unique one": wrong_name}
+
+
+# What the guard is not built for. Measured as well, so that nobody has to guess.
 def third_gone(site, base, paths):
     for p in paths:
         def cut(html):
@@ -239,28 +275,22 @@ def third_gone(site, base, paths):
         file.write_text(cut(text), encoding="utf-8", errors="surrogateescape")
 
 
-def wrong_language_target(site, base, paths):
+def wrong_numbers(site, base, paths):
     for p in paths:
-        edit(page_file(site, base, p), lambda html: re.sub(r'(hreflang="de" href=")[^"]+', r"\1https://staging.example.net/de/", html))
+        edit(page_file(site, base, p), lambda html: re.sub(r">[^<>]*<", lambda m: re.sub(r"\d", "7", m[0]), html) + "\n")
 
 
-def wrong_fields(site, base, paths):
+def missing_images(site, base, paths):
     for p in paths:
-        edit(page_file(site, base, p), lambda html: html.replace('"headline":"x"', '"headline":""'))
+        edit(page_file(site, base, p), lambda html: re.sub(r"<img\b[^>]*>", "", html, flags=re.I) + "\n")
 
 
-def wrong_name(site, base, paths):
-    for number, p in enumerate(paths):
-        edit(page_file(site, base, p), lambda html: re.sub(r"(<title[^>]*>).*?(</title>)", rf"\1Entry {number}\2", html, count=1, flags=re.S | re.I))
-
-
-BLIND = {"every fourth paragraph removed": third_gone, "language link to the wrong address": wrong_language_target,
-         "field emptied inside structured data": wrong_fields, "title replaced by a meaningless but unique one": wrong_name}
+BLIND = {"every fourth paragraph removed": third_gone, "every digit in the text changed": wrong_numbers, "all images removed": missing_images}
 
 
 def experiment(job):
     kind, label, site_name, original, base, paths, before = job
-    action = {"defects": DEFECTS, "harmless": HARMLESS, "not_covered": BLIND}[kind][label]
+    action = {"defects": DEFECTS, "harmless": HARMLESS, "noted": NOTED, "not_covered": BLIND}[kind][label]
     with tempfile.TemporaryDirectory(dir=original.parent) as folder:
         copy = Path(folder) / "site"
         shutil.copytree(original, copy)
@@ -273,9 +303,9 @@ def experiment(job):
     blocked = {p for c, p, _ in found if seo_guard.CHECKS[c][0]}
     if kind == "not_covered":
         return kind, label, site_name, dict(pages=len(paths), found=len(set(paths) & {p for _, p, _ in found}))
-    if kind == "defects":
+    if kind in ("defects", "noted"):
         return kind, label, site_name, dict(pages=len(paths), found=len(set(paths) & {p for c, p, _ in found if c == code}))
-    return kind, label, site_name, dict(pages=len(before["pages"]), blocked=len(blocked), examples=sorted(blocked)[:3])
+    return kind, label, site_name, dict(pages=len(before["pages"]), blocked=len(blocked), noted=len({p for _, p, _ in found} - blocked), examples=sorted(blocked)[:3])
 
 
 def first_snapshot(job):
@@ -292,7 +322,7 @@ def main():
     cli.add_argument("--write", action="store_true", help="Replace docs/benchmark.json")
     args = cli.parse_args()
     args.cache.mkdir(parents=True, exist_ok=True)
-    result = dict(seed=SEED, pages_per_experiment=SAMPLE, releases=[], defects={}, harmless={}, not_covered={})
+    result = dict(seed=SEED, pages_per_experiment=SAMPLE, releases=[], defects={}, noted={}, harmless={}, not_covered={})
     with tempfile.TemporaryDirectory(dir=args.cache) as folder, ProcessPoolExecutor(args.jobs) as pool:
         work, sites = Path(folder), []
         for number, (name, (base, inside, versions)) in enumerate(SITES.items()):
@@ -319,6 +349,7 @@ def main():
             enrich(path, base, sample)
             before = seo_guard.snapshot(path, base)[0]
             jobs += [("not_covered", label, name, path, base, sample, before) for label in BLIND]
+            jobs += [("noted", label, name, path, base, sample, before) for label in NOTED]
             jobs += [("defects", label, name, path, base, sample, before) for label in DEFECTS]
             jobs += [("harmless", label, name, path, base, sample, before) for label in HARMLESS]
         for kind, label, name, numbers in pool.map(experiment, jobs):
@@ -335,6 +366,10 @@ def main():
     print("Harmless edits, pages blocked by mistake")
     for label, by_site in result["harmless"].items():
         print(f"  {label}: {sum(n['blocked'] for n in by_site.values())} of {sum(n['pages'] for n in by_site.values())}", *[e for n in by_site.values() for e in n["examples"]])
+    print("  mentioned without blocking: " + str(sum(n["noted"] for case in result["harmless"].values() for n in case.values())))
+    print("Mentioned without blocking, pages with the right code")
+    for label, by_site in result["noted"].items():
+        print(f"  {label}: {sum(n['found'] for n in by_site.values())} of {sum(n['pages'] for n in by_site.values())}")
     print("Not covered by design, pages mentioned at all")
     for label, by_site in result["not_covered"].items():
         print(f"  {label}: {sum(n['found'] for n in by_site.values())} of {sum(n['pages'] for n in by_site.values())}")

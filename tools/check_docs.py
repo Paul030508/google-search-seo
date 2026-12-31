@@ -123,12 +123,13 @@ def check_benchmark():
         f"{pages:,} pages compared | {blocked} pages blocked",
         f"| {len(data['defects'])} kinds of deployment mistakes, built into {3 * data['pages_per_experiment']} pages each | {total('defects', 'found')} of {total('defects', 'pages')} reported",
         f"| {len(data['harmless'])} kinds of harmless edits, {sum(s['pages'] for s in edits.values()):,} pages each | {total('harmless', 'blocked')} pages blocked",
+        f"| {len(data['noted'])} kinds of mistakes that also happen on purpose | {total('noted', 'found')} of {total('noted', 'pages')} mentioned, without blocking",
         f"| {len(data['not_covered'])} kinds of mistakes it is not built for | {total('not_covered', 'found')} of {total('not_covered', 'pages')} noticed"],
         "docs/testing.md": [f"| {r['before']} → {r['after']} | {r['pages_before']:,} | {len(r['blocking'])} " for r in data["releases"]]}
     text = (ROOT / "docs/testing.md").read_text(encoding="utf-8")
-    for kind in ("defects", "not_covered"):
+    for kind, start, end in (("defects", "**2. Mistakes", "**3."), ("noted", "**4. Mistakes that only", "**5."), ("not_covered", "**5. Known gaps", "**Tried once")):
         rows = [f"{sum(s['found'] for s in case.values())} of {sum(s['pages'] for s in case.values())}" for case in data[kind].values()]
-        quoted = re.findall(r"^\| .+? \| (\d+ of \d+) \|$", text.split("**2. Mistakes")[1].split("**4. Known gaps")[kind == "not_covered"].split("**How to read")[0], re.M)
+        quoted = re.findall(r"^\| .+? \| (\d+ of \d+) \|$", text.split(start)[1].split(end)[0], re.M)
         if quoted != rows:
             errors.append(f"docs/testing.md: quotes {quoted}, benchmark.json says {rows}")
     for name, lines in expected.items():

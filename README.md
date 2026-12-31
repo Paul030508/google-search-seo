@@ -57,13 +57,13 @@ python3 ../google-search-seo/skills/google-search-seo/scripts/seo_guard.py dist 
 Commit `seo.lock.json` and add the action after your build step.
 
 ```yaml
-      - uses: Paul030508/google-search-seo@v9.2.0
+      - uses: Paul030508/google-search-seo@v9.3.0
         with:
           path: dist
           base-url: https://example.com/
 ```
 
-It reads the built files, not a crawl of production, so it speaks up before the deployment. Errors appear as annotations on the pull request and in the job summary. Rewording, new pages and moves with a working redirect pass. An intended change is accepted by saving the lock again, which the reviewer then sees as a one-line diff per page. [Set-up, frameworks and what it cannot see](skills/google-search-seo/references/guard.md)
+It reads the built files, not a crawl of production, so it speaks up before the deployment. Errors appear as annotations on the pull request and in the job summary. Rewording, new pages and moves with a working redirect pass. You can [try four such changes in the browser](https://paul030508.github.io/google-search-seo/). An intended change is accepted by saving the lock again, which the reviewer then sees as a one-line diff per page. [Set-up, frameworks and what it cannot see](skills/google-search-seo/references/guard.md)
 
 ### Measured on real sites
 
@@ -72,11 +72,12 @@ The guard ran on the published documentation of PostgreSQL, Python and SQLite, t
 | Test | Result |
 | --- | --- |
 | Four real updates of these sites, 3,282 pages compared | 6 pages blocked. All 6 had really disappeared or lost their text, for example SQLite's `asyncvfs.html`, to which its document list still links |
-| 11 kinds of deployment mistakes, built into 75 pages each | 825 of 825 reported |
-| 7 kinds of harmless edits, 2,524 pages each | 0 pages blocked |
-| 4 kinds of mistakes it is not built for | 18 of 300 noticed |
+| 13 kinds of deployment mistakes, built into 75 pages each | 975 of 975 reported |
+| 8 kinds of harmless edits, 2,524 pages each | 0 pages blocked |
+| 2 kinds of mistakes that also happen on purpose | 103 of 150 mentioned, without blocking |
+| 3 kinds of mistakes it is not built for | 72 of 225 noticed |
 
-The second and third rows test mistakes and rules by the same author, so read them as “does what it says”, not as an accuracy for your site. The first row is the one nobody could tune. [Every number and how to repeat it](docs/testing.md#seo-guard-on-real-documentation-sites)
+Every row but the first tests mistakes and rules by the same author, so read them as “does what it says”, not as an accuracy for your site. The first row is the one nobody could tune. [Every number and how to repeat it](docs/testing.md#seo-guard-on-real-documentation-sites)
 
 ## Make a whole site stronger
 
@@ -110,8 +111,8 @@ It has been tested against an invented Google, [not yet with a real account](doc
 
 | What is checked | Result | Reproduce it |
 | --- | --- | --- |
-| Offline cases for the nine Python tools | 507 of 507 pass | `python3 tools/package.py` |
-| Finding codes triggered by a test | 150 of 150 | same command |
+| Offline cases for the nine Python tools | 534 of 534 pass | `python3 tools/package.py` |
+| Finding codes triggered by a test | 156 of 156 | same command |
 | Examples on this page, output and picture included | pass | `python3 tools/check_examples.py` |
 | Guard on real sites | [table above](#measured-on-real-sites) | `python3 tools/benchmark.py` |
 | Links and numbers in this documentation | checked on every change | `python3 tools/check_docs.py` |
