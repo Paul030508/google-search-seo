@@ -95,7 +95,7 @@ def main() -> int:
                  "references/connect.md", "scripts/search_console_server.py", "scripts/search_console.py",
                  "scripts/google_client.py", "scripts/measure_effect.py", "scripts/connection_cases.py",
                  "scripts/seo_guard.py", "scripts/log_review.py", "scripts/guard_cases.py", "references/scale.md", "references/guard.md",
-                 "scripts/claim_check.py", "scripts/claim_cases.py", "references/proof.md", "scripts/site_checks.py", "scripts/check_cases.py",
+                 "scripts/claim_check.py", "scripts/claim_cases.py", "references/proof.md", "scripts/site_checks.py", "scripts/site_patterns.py", "scripts/site_read.py", "scripts/check_cases.py",
                  "scripts/seo_report.py", "scripts/keyword_map.py", "scripts/link_profile.py"):
         if not (SKILL_ROOT / item).is_file():
             errors.append(f"Missing file: {item}")

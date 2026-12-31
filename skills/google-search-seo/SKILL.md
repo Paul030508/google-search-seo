@@ -56,7 +56,7 @@ For a small direct request, such as one title or one robots.txt rule, deliver it
 
 1. Copy the site with `site_crawl.py`, or take the build. Say first how many pages you will fetch.
 2. Run `site_review.py` on the copy with `--save`. Open every page under **LOOK HERE FIRST** and confirm it in the source.
-3. Read pages yourself for what no tool sees: a wrong claim, an unanswered question, a promise the next page breaks. All pages up to about 30, otherwise one per template plus the money pages.
+3. Read pages yourself for what no tool sees: a wrong claim, an unanswered question, a promise the next page breaks. All pages up to about 30. Beyond that use `site_read.py`, which prints only the text that is not repeated, and from a few hundred pages follow [audit a large site](references/scale.md#audit-a-large-site).
 4. Answer with confirmed findings by impact, each with page, evidence and ready fix. Name what you dropped and what you could not check.
 5. Asked for a document? `seo_report.py` writes one. The full procedure is [make the site stronger](references/grow.md).
 

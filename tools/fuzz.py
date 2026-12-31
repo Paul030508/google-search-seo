@@ -99,6 +99,8 @@ def corpus(folder):
         ("claim_check", [folder / "draft.md", "--source", old, "--facts", folder / "facts.md", "--proof", folder / "proof.html"], folder / "draft.md"),
         ("claim_check", [folder / "draft.md", "--source", old, "--facts", folder / "facts.md", "--json"], folder / "facts.md"),
         ("site_review", [new, "--base-url", BASE, "--json"], new),
+        ("site_read", [new, "--base-url", BASE, "--facts"], new),
+        ("site_read", [new, "--base-url", BASE, "--table", "*"], new),
         ("site_review", [new, "--base-url", BASE, "--compare", folder / "review.json", "--json"], folder / "review.json"),
         ("seo_audit", [new, "--base-url", BASE, "--json"], new),
         ("gsc_compare", [folder / "before.csv", folder / "after.csv"], folder / "after.csv"),

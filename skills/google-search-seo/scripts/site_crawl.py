@@ -245,7 +245,7 @@ def swap_origin(url, source, target):
     return urlunsplit((new.scheme, new.netloc, *parts[2:])) if parts.netloc == old.netloc else url
 
 
-def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, public_url=None, max_files=40):
+def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, public_url=None, max_files=40, max_maps=20):
     opener = build_opener(NoRedirect)
     start = clean(start)
     problems, pages, redirects = [], [], {}
@@ -313,7 +313,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
 
     in_sitemap, changed, todo, seen_maps = [], {}, deque(listed or [root + "sitemap.xml"]), set()
     maps_read = 0
-    while todo and maps_read < 6 and len(in_sitemap) < 5000:
+    while todo and maps_read < max_maps and len(in_sitemap) < 50_000:
         address = near(urljoin(root, todo.popleft()))
         if address in seen_maps or urlsplit(address).netloc != home.netloc:
             continue
@@ -484,6 +484,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
                   agent=AGENT, delay_seconds=delay, complete=not unfinished and not stopped,
                   known_but_not_fetched=unfinished, stopped=stopped, robots=robots, start_redirects=chain,
                   skipped=skipped, sitemap_urls=in_sitemap, sitemap_dates=changed, blocked=list(blocked), missing_page_status=missing,
+                  sitemaps_not_read=len(set(todo) - seen_maps),
                   pages=pages, files=files, files_not_checked=max(0, len(needed) - len(files)), problems=problems)
     if public_root:
         def far(url):
@@ -527,7 +528,7 @@ def main():
     try:
         result = crawl(args.url, args.out, args.max_pages, max(args.delay, 0), args.timeout,
                        args.with_queries, args.allow_local, args.public_url,
-                       (3000 if own else 40) if args.max_files is None else max(0, args.max_files))
+                       (3000 if own else 40) if args.max_files is None else max(0, args.max_files), 200 if own else 20)
     except (OSError, ValueError, zlib.error, http.client.HTTPException) as error:
         print(f"Crawl not completed: {error}", file=sys.stderr)
         return 2

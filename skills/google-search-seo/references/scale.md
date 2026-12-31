@@ -19,6 +19,27 @@ Observed by hand on 31 December 2026, a few public files and pages each. An obse
 
 **They have gaps too.** The heading of the Apple filter page above exists only inside `noscript`, and its product list is built by a script. A Samsung accessory page delivers 91 words and 10 links before scripts run. Pages of both still carry FAQPage markup, for which Google [no longer shows a rich result](structured.md). A brand that people search for by name can afford this. A smaller shop should do better, not copy it.
 
+## Audit a large site
+
+Nobody reads 2,000 pages, and a sample misses the one page that is wrong. So let the tools read everything and spend your own reading where they point.
+
+1. **Copy all of it.** On the owner's test server: `site_crawl.py URL copy --allow-local --max-pages 5000`. On a public site at most 500 pages, or better the build. If the copy is partial, say so.
+2. **Run the review.** `python3 scripts/site_review.py copy --save review.json`. On a large site read these codes first. They come from [site_patterns.py](../scripts/site_patterns.py), which learns what nearly all pages of a template share and names the few that break it:
+
+   | Code | Says |
+   |---|---|
+   | `TEMPLATE_RULE` | A statement holds for the siblings and not here, such as “the price in the markup also stands in the text” |
+   | `TEMPLATE_GAP`, `TEMPLATE_EXTRA` | Something all others have is missing, or only this page has it |
+   | `TEMPLATE_VALUE` | A value with another shape or size than its siblings |
+   | `SENTENCE_DIFFERS` | The same sentence with another figure |
+   | `CARD_DIFFERS` | The list says another figure than the page it leads to |
+
+   They know no rule about SEO. An exception can be deliberate, so open each page beside a sibling. A mistake that **every** page of a template has does not show up here. For that, read step 3.
+3. **Read one page of every template in full**, HTML and markup included. [site_read.py](../scripts/site_read.py) without options lists the templates.
+4. **Look for contradictions.** `site_read.py copy --facts` prints every promise with a figure once, with the number of pages that make it. Compare delivery, returns, warranty, address, phone and hours line by line. Follow each promise with `--find "warranty|guarantee"`.
+5. **Read what needs judgement.** `site_read.py copy --text "/guides/*"` prints only the text that belongs to each page, without the repeated frame. Read all guides, help pages and single pages. Ask of each: is a claim wrong, outdated or refuted by a product page? Do two pages answer one question? Does the title promise what the text lacks? Check product facts in guides with `--table "/shop/*/*"`, one line per product.
+6. **Report by cause.** One broken template is one finding with a number of pages, not 400 findings. Name what the copy did not contain.
+
 ## 1. Write one contract per template
 
 List the templates, usually five to ten, and agree on what each page of a type always has. Put the table into the repository. It is the definition of done for developers and the yardstick for the review.

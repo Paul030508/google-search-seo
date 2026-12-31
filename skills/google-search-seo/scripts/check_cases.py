@@ -72,6 +72,22 @@ CURED = ("Compressed air dryers remove moisture before it reaches the painting l
          "Our workshop keeps three sizes ready for a loan during any repair, delivers them in the morning, connects the hoses and collects them again after the final test run. ")
 
 
+def shelf(change=None, count=30):
+    """A category and its products from one template. change edits single pages: {number: function on the HTML}."""
+    result, cards = {}, []
+    for n in range(count):
+        name = f"{('Red', 'Blue', 'Green')[n % 3]} hose {('short', 'long')[n % 2]} no {n + 11}"
+        path, price = f"hoses/{name.lower().replace(' ', '-')}/", 20 + n
+        node = {"@type": "Product", "name": name, "offers": {"@type": "Offer", "price": f"{price}.00", "priceCurrency": "GBP"}}
+        body = (f"<p>£{price}</p><h2>Details</h2><table><tr><th>Weight</th><td>{300 + 7 * n} g</td></tr></table><p>Delivery to the door takes 3 working days.</p>"
+                f"<p>Fits pump series {n} and {n + 40}.</p><a href=\"/hoses/\">All hoses</a>")
+        text = page(name, body, markup(**node) + canonical(path))
+        result[path] = (change or {}).get(n, lambda t: t)(text)
+        cards.append(f'<li><a href="/{path}">{name}</a> £{price}</li>')
+    listing = page("Hoses", "<ul>" + "".join(cards) + "</ul>")
+    return {**result, "": home(("/hoses/", "Hoses")), "hoses/": (change or {}).get("list", lambda t: t)(listing)}
+
+
 def cases():
     """name, pages, facts, codes with their page, codes that must stay away."""
     yield "404 page sent as 200", {"gifts/": page("Page not found", "<p>Sorry, nothing here.</p>")}, {}, {"SOFT_404": "gifts/"}, None
@@ -183,6 +199,34 @@ def cases():
     # “Pour” is a little word in French only.
     pour = {u: t.replace("compressor", "pour").replace("Compressor", "Pour").replace("noise", "coffee").replace("Noise", "Coffee") for u, t in rivals.items()}
     yield "topic word that is a stop word elsewhere", pour, {}, {"SAME_QUESTION": "blog/compressor-noise-guide/"}, None
+    learned = {"TEMPLATE_GAP", "TEMPLATE_EXTRA", "TEMPLATE_RULE", "TEMPLATE_VALUE", "SENTENCE_DIFFERS", "CARD_DIFFERS"}
+    yield "thirty products from one template", shelf(), {}, {}, learned
+    fifth = next(u for u in shelf() if u.endswith("no-15/"))
+    for name, code, old, new in (("lacks a heading", "TEMPLATE_GAP", "<h2>Details</h2>", ""), ("alone has a refresh", "TEMPLATE_EXTRA", "</head>", '<meta http-equiv="refresh" content="90"></head>'),
+                                 ("names another price in the text", "TEMPLATE_RULE", "<p>£24</p>", "<p>£29</p>"), ("has a weight in another unit", "TEMPLATE_VALUE", "328 g", "0.33 stone"),
+                                 ("promises another time", "SENTENCE_DIFFERS", "3 working days", "9 working days")):
+        yield f"one product of thirty {name}", shelf({4: lambda t, old=old, new=new: t.replace(old, new)}), {}, {code: fifth}, None
+    yield "price on the card differs from the product", shelf({"list": lambda t: t.replace("£24<", "£19<")}), {}, {"CARD_DIFFERS": "hoses/"}, None
+    yield "sitemap of the wrong host", many("We service the {0}."), dict(sitemap_urls=[f"https://www.example.com/{n}/" for n in ("oil", "belt", "valve")]), {"SITEMAP_HOST": None}, None
+    yield "sitemap also lists another site", many("We service the {0}."), dict(sitemap_urls=[BASE + "oil/", "https://jobs.example.com/driver/"]), {}, {"SITEMAP_HOST"}
+    for name, target in (("closed", {"oil/": page("Oil", head='<meta name="robots" content="noindex">')}), ("copy", {"oil/": page("Oil", f"<p>{FILL}</p>", canonical("pump/"))})):
+        yield f"sitemap lists a {name} page", target, dict(listed=("oil/",)), {"SITEMAP_UNWANTED": "oil/"}, None
+    rates = page("Rates", '<div id="r">Loading</div><script>fetch("/data/rates.json").then(show)</script>')
+    yield "script loads a blocked file", {"rates/": rates}, dict(robots_text="User-agent: *\nDisallow: /data/\n"), {"CONTENT_BLOCKED": "rates/"}, None
+    yield "script loads an open file", {"rates/": rates}, dict(robots_text="User-agent: *\nDisallow: /cart/\n"), {}, {"CONTENT_BLOCKED"}
+    picture = {"oil/": page("Oil", '<img src="/img/a.jpg" alt="Oil can" width="9" height="9">' + FACT)}
+    yield "pictures closed to the image crawler", picture, dict(robots_text="User-agent: *\nDisallow:\n\nUser-agent: Googlebot-Image\nDisallow: /img/\n"), {"ROBOTS_ASSETS": "oil/"}, None
+    yield "pictures closed to another crawler", picture, dict(robots_text="User-agent: *\nDisallow:\n\nUser-agent: OtherBot\nDisallow: /img/\n"), {}, {"ROBOTS_ASSETS"}
+    casino = '<div style="position:absolute;left:-9999px"><div>x</div><a href="https://casino.example/">Slots</a></div>'
+    yield "hidden link to a casino", {"oil/": page("Oil", casino + FACT)}, {}, {"HIDDEN_LINK": "oil/"}, None
+    yield "visible link after a hidden box", {"oil/": page("Oil", '<div style="display:none"><div>x</div></div><a href="https://maker.example/">Maker</a>' + FACT)}, {}, {}, {"HIDDEN_LINK"}
+    for rel, wrong in (("", True), (' rel="sponsored"', False)):
+        yield f"paid article, link{rel}", {"visit/": page("A visit", f'<p>This is a paid partnership with Acme. In paid partnership with <a href="https://acme.example/"{rel}>Acme</a>.</p>')}, {}, {"PAID_LINK": "visit/"} if wrong else {}, None if wrong else {"PAID_LINK"}
+    for years, wrong in (("2024", True), ("2027", False)):
+        yield f"courses in {years}", {"courses/": page("Courses", f"<p>Upcoming dates: 4 March {years} and 9 May {years}. Book now.</p>")}, {}, {"DATES_PASSED": "courses/"} if wrong else {}, None if wrong else {"DATES_PASSED"}
+    shown = '<img src="/img/prices.png" alt="prices" width="9" height="9">'
+    yield "price list as a picture", {"rates/": page("Rates", shown + "<p>All rates include travel.</p>")}, {}, {"TEXT_IN_IMAGE": "rates/"}, None
+    yield "price list as text and picture", {"rates/": page("Rates", shown + "<p>One hour costs £60.</p>")}, {}, {}, {"TEXT_IN_IMAGE"}
     yield "two guides for one question", rivals, {}, {"SAME_QUESTION": "blog/compressor-noise-guide/"}, None
 
 
@@ -209,6 +253,14 @@ def toolbox(tmp, check):
 
     for text, value in (("1,300", 1300), ("1.300", 1300), ("1K – 10K", 10000), ("10 - 100", 100), ("2.4", 2.4), ("90", 90), ("1 Tsd. – 10 Tsd.", 10000), ("", None), ("n/a", None)):
         check("keyword_map.py", f"reads {text!r}", keyword_map.amount(text) == value, keyword_map.amount(text))
+    big = copy(tmp / "big", {**shelf(), "guides/care/": page("Hose care", "<p>Rinse the hose after 40 hours of use. Store it dry.</p>")})
+    for args, inside, outside in (([], ["/hoses/*: 30 pages", "Weight"], []), (["--table", "/hoses/*"], ["Red hose short no 11 | 20.00 | 300 g"], ["Hose care"]),
+                                  (["--text", "/guides/*"], ["Rinse the hose"], ["Red hose"]), (["--facts"], ["30 pages, e.g. /hoses/", "3 working days", "40 hours"], ["£24"]),
+                                  (["--find", "working DAYS"], ["30 pages"], ["Rinse"]), (["--text", "/hoses/*", "--words", "20"], ["Continue with --skip"], ["no 40"])):
+        done = run("site_read.py", big, *args)
+        check("site_read.py", " ".join(args) or "templates", done.returncode == 0 and all(t in done.stdout for t in inside) and not any(t in done.stdout for t in outside), done.stdout[:600] + done.stderr)
+    check("site_read.py", "no page fits", run("site_read.py", big, "--text", "/none/*").returncode == 2)
+    check("site_read.py", "broken pattern", run("site_read.py", big, "--find", "(").returncode == 2)
     planner = "Keyword Stats 2026-12-31\nKeyword\tAvg. monthly searches\nair dryers\t1,300\ndryers air\t1,300\nbuy pump repair\t1K – 10K\ncompressor rental\t500\nfilter mats price\t\n"
     (tmp / "planner.csv").write_bytes(planner.encode("utf-16"))
     (tmp / "plain.txt").write_text("air dryers\ncompressor jobs\n", encoding="utf-8")
@@ -247,7 +299,7 @@ def run_check_cases(errors, tally):
         for number, (name, pages, facts, required, absent) in enumerate(cases()):
             found = {item["code"]: item["where"] for item in review(copy(tmp / str(number), pages, **facts), None)["plan"]}
             triggered |= set(found)
-            wrong = {c: found.get(c) for c, place in required.items() if BASE + place not in found.get(c, ())}
+            wrong = {c: found.get(c) for c, place in required.items() if c not in found or place is not None and BASE + place not in found[c]}
             noise = {c: found[c] for c in set(found) & (absent or set())}
             check("site_checks.py", name, not wrong and not noise, dict(missing=wrong, unexpected=noise, found=sorted(found)))
         toolbox(tmp, check)

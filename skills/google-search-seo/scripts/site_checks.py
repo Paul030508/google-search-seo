@@ -13,6 +13,7 @@ from statistics import median
 from urllib.parse import unquote, urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
+import site_patterns
 from claim_check import DATE, MONTHS, PHONE, money, visible_prices
 from seo_audit import VOID_TAGS, blocked_by, web_rules
 from site_crawl import CLICK, sitemap_urls
@@ -27,6 +28,9 @@ PLACEHOLDER = re.compile(r"\b(?:lorem ipsum|dolor sit amet|your (?:text|title|he
                          r"\[(?:insert|your|todo|tbd|name|city|company)\b[^\]]{0,40}\]|\{\{\s*[\w.]+\s*\}\}", re.I)
 SOLD_OUT = re.compile(r"\b(?:sold out|out of stock|currently unavailable|no longer available|discontinued|ausverkauft|nicht (?:mehr )?(?:vorrätig|verfügbar|lieferbar|auf lager)|vergriffen|en rupture de stock|agotado|esaurito|uitverkocht)\b", re.I)
 IN_STOCK = re.compile(r"\b(?:in stock|available now|ready to ship|auf lager|sofort (?:lieferbar|verfügbar)|vorrätig|en stock|disponibile|op voorraad)\b", re.I)
+UPCOMING = re.compile(r"\b(?:upcoming|next (?:dates?|courses?|events?|workshops?)|coming (?:dates|events)|book (?:now|your place|a place)|register now|sign up now|nächste[nr]? (?:termine?|kurse?)|kommende[nr]? (?:termine?|veranstaltungen)|jetzt (?:anmelden|buchen)|prochaines dates|próximas fechas)\b", re.I)
+PAID = re.compile(r"\b(?:sponsored (?:post|article|content)|paid (?:post|article|partnership|content|for by)|(?:paid|pays|payment)\b[^.]{0,40}\b(?:this|the) (?:article|post|review|visit)|in (?:paid )?partnership with|advertisement|advertorial|bezahlter (?:beitrag|artikel)|gesponsert|werbung|anzeige)\b", re.I)
+PRICE_IMAGE = re.compile(r"(?:^|[^a-z])(?:prices?|pricing|price-?list|rates|tariffs?|menu|opening-?hours|timetable|preise?|preisliste|speisekarte|öffnungszeiten|oeffnungszeiten)(?:[^a-z]|$)", re.I)
 PAGING = re.compile(r"(?:/page/|/seite/|/p/|[?&](?:page|p|seite|paged)=)(\d+)", re.I)
 TRACKING = re.compile(r"[?&](?:utm_\w+|gclid|fbclid|msclkid|sid|sessionid|phpsessid|jsessionid)=|;jsessionid=", re.I)
 FILE_ALT = re.compile(r"\.(?:jpe?g|png|webp|gif|avif)$|^(?:img|dsc|dscn|image|photo|picture|screenshot|bild|foto|untitled|unnamed)[\s_-]*\d*$", re.I)
@@ -72,9 +76,25 @@ class Extra(HTMLParser):
         self.files, self.clicks, self.scripts, self.social = [], [], [], {}
         self.waiting, self.empty, self.spare_images, self.times = [], set(), 0, []
         self.raw, self.quiet = None, 0
+        self.classes, self.hidden, self.body_class, self.loads = set(), set(), "", []
+        self.unseen, self.outside = [], []
 
     def handle_starttag(self, tag, attrs):
         a = {k: (v or "").strip() for k, v in attrs}
+        first = (a.get("class", "").split() or [""])[0]
+        if tag not in {"script", "style", "a", "span", "li", "option", "br"}:
+            self.classes.add(f"<{tag}{'.' + first if first and not re.search(r'[0-9]', first) else ''}>")
+        if tag == "body":
+            self.body_class = first
+        if site_patterns.HIDDEN.search(a.get("style", "")):
+            self.hidden.add(f"<{tag}> {a['style'][:60]}")
+            if tag not in VOID_TAGS:
+                self.unseen.append([tag, 0])
+        elif self.unseen and tag == self.unseen[-1][0]:
+            self.unseen[-1][1] += 1
+        if tag == "a" and self.unseen and a.get("href", "").startswith(("http://", "https://")):
+            self.outside.append(a["href"])
+        self.loads += [v for k, v in a.items() if k.startswith("data-") and re.search(r"\.json(?:$|\?)", v)]
         if tag not in {"script", "style"}:
             for item in self.waiting:
                 item[2] = False
@@ -103,9 +123,14 @@ class Extra(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "script" and self.raw is not None:
             self.scripts.append("".join(self.raw))
+            self.loads += re.findall(r"""(?:fetch|axios\.get|getJSON|open)\s*\((?:\s*["']GET["']\s*,)?\s*["']([^"'\s]+)["']""", self.scripts[-1])
             self.raw = None
         if tag == "noscript":
             self.quiet = max(0, self.quiet - 1)
+        if self.unseen and self.unseen[-1][0] == tag:
+            self.unseen[-1][1] -= 1
+            if self.unseen[-1][1] < 0:
+                self.unseen.pop()
         for index in range(len(self.waiting) - 1, -1, -1):
             if self.waiting[index][0] == tag:
                 name, identity, untouched = self.waiting[index]
@@ -204,7 +229,12 @@ class Site:
         self.files = {f["url"]: f for f in facts.get("files", ())}
         root = facts["audit_target"]
         robots = root / "robots.txt"
-        self.rules = web_rules(robots.read_text(encoding="utf-8", errors="replace").splitlines()) if robots.is_file() else []
+        lines = robots.read_text(encoding="utf-8", errors="replace").splitlines() if robots.is_file() else []
+        self.rules = web_rules(lines)
+        # The image crawler obeys its own group. Without one it follows the rules for Googlebot.
+        named = [re.sub(r"(?i)^(\s*user-agent\s*:\s*)googlebot\s*(#.*)?$", r"\1other", line) for line in lines]
+        named = [re.sub(r"(?i)^(\s*user-agent\s*:\s*)googlebot-image\b", r"\1googlebot", line) for line in named]
+        self.image_rules = web_rules(named) if named != lines and any(re.match(r"(?i)\s*user-agent\s*:\s*googlebot-image\b", line) for line in lines) else None
         self.sitemap, self.dates = set(facts.get("sitemap", ())), dict(facts.get("sitemap_dates", {}))
         if facts["kind"] == "build":
             for path in sorted(root.glob("sitemap*.xml"))[:20]:
@@ -311,6 +341,21 @@ def check_redirects(site, note):
 
 
 def check_sitemap(site, note):
+    # Entries for another site of the same owner are allowed. The same pages under a second host are not.
+    foreign = sorted(u for u in site.sitemap if urlsplit(u).netloc != site.host)
+    if foreign and sum(site.base.rstrip("/") + urlsplit(u).path in site.pages for u in foreign) >= 0.5 * len(foreign):
+        note("SITEMAP_HOST", foreign[0], f"{len(foreign)} of {len(site.sitemap)} entries name {urlsplit(foreign[0]).netloc}, the pages live on {site.host}")
+    first = site.facts["audit_target"] / "sitemap.xml"  # The page audit reports on this file already.
+    done = {u for u, _ in sitemap_urls(first.read_bytes())[0]} if first.is_file() and not first.is_symlink() else set()
+    for address in sorted(site.sitemap - done):
+        page = site.pages.get(site.resolve(address, None, address)[1])
+        line = blocked_by(site.path(address), site.rules) if site.rules and urlsplit(address).netloc == site.host else None
+        if line:
+            note("SITEMAP_UNWANTED", address, f"robots.txt line {line} blocks it")
+        elif page and not page["public"] and not page["header_noindex"]:
+            note("SITEMAP_UNWANTED", address, "carries noindex")
+        elif page and page["canonical"] not in {None, page["url"]}:
+            note("SITEMAP_UNWANTED", address, f"names {site.path(page['canonical'])} as canonical")
     late, broken = [], []
     for address, text in site.dates.items():
         stamp = day(text)
@@ -359,12 +404,56 @@ def check_access(site, note):
                 line = blocked_by(site.path(address), site.rules) if address else None
                 if line and (kind != "script" or not re.search(r"analytics|tracking|gtm|pixel", address)):
                     counted[line, "images" if kind == "img" else "styles or scripts"].append((url, address))
+        for url in site.public:
+            for load in site.pages[url]["extra"].loads:
+                address = site.address(site.pages[url], load)
+                line = blocked_by(site.path(address), site.rules) if address else None
+                if line:
+                    note("CONTENT_BLOCKED", url, f"a script fetches {site.path(address)}, which robots.txt line {line} blocks")
         for (line, kind), hits in counted.items():
             note("ROBOTS_ASSETS", hits[0][0], f"robots.txt line {line} blocks {kind} that {len({u for u, _ in hits})} pages need, for example {site.path(hits[0][1])}")
         for address in site.facts.get("blocked", ()):
             sources, line = site.linking(address), blocked_by(site.path(address), site.rules)
             if line and sources and "?" not in address and not SOFT_TARGET.search(urlsplit(address).path) and not site.tools["utility"].search(address):
                 note("ROBOTS_PAGE", sources[0], f"links to {site.path(address)}, which robots.txt line {line} keeps Google from reading")
+
+
+def check_images_open(site, note):
+    counted = defaultdict(list)
+    for url in site.public if site.image_rules else ():
+        for kind, src in site.pages[url]["extra"].files:
+            address = site.address(site.pages[url], src) if kind == "img" else None
+            line = blocked_by(site.path(address), site.image_rules) if address else None
+            if line and not blocked_by(site.path(address), site.rules):
+                counted[line].append((url, address))
+    for line, hits in counted.items():
+        note("ROBOTS_ASSETS", hits[0][0], f"robots.txt line {line} keeps Googlebot-Image from pictures on {len({u for u, _ in hits})} pages, for example {site.path(hits[0][1])}")
+
+
+def check_honesty(site, note):
+    """Links nobody sees, paid links without a mark, dates that have passed, prices only a picture shows."""
+    for url in site.public:
+        page = site.pages[url]
+        hidden = [h for h in page["extra"].outside if urlsplit(h).netloc and urlsplit(h).netloc != site.host]
+        if hidden:
+            note("HIDDEN_LINK", url, f"{len(hidden)} link{'s' if len(hidden) != 1 else ''} to {urlsplit(hidden[0]).netloc} in a part that visitors cannot see")
+        text = " ".join(b["text"] for b in page["main"])
+        paid = PAID.search(text)
+        if paid:
+            open_links = [link["href"] for link in page["parser"].links if link["region"] != "chrome" and link["href"].startswith("http") and urlsplit(link["href"]).netloc != site.host
+                          and not {"sponsored", "nofollow", "ugc"} & set(link["rel"].split())]
+            if open_links:
+                note("PAID_LINK", url, f"“{paid[0][:60]}”, but the link to {urlsplit(open_links[0]).netloc} has no rel=sponsored")
+        soon = UPCOMING.search(text)
+        if soon:
+            dates = [d for d in (day(m[0]) for m in DATE.finditer(text)) if d]
+            if len(dates) >= 2 and max(dates) < site.today:
+                note("DATES_PASSED", url, f"“{soon[0]}”, but the latest date in the text is {max(dates)}")
+        for image in page["parser"].images:
+            told = (image["alt"] or "") + " " + unquote(urlsplit(image["src"]).path).rsplit("/", 1)[-1].rsplit(".", 1)[0]
+            if image["region"] != "chrome" and PRICE_IMAGE.search(told) and len((image["alt"] or "").split()) <= 6 and not re.search(MONEY, text):
+                note("TEXT_IN_IMAGE", url, f"{image['src'][-70:]}, alternative text “{(image['alt'] or '')[:50]}”, and no price in the text")
+                break
 
 
 def check_files(site, note):
@@ -597,7 +686,11 @@ def check_words(site, note):
             if own < 0.35:
                 shares = Counter(u for t in told for u in holders[t] if u != url)
                 best, count = shares.most_common(1)[0] if shares else (None, 0)
-                if best and best != site.home and count / len(told) >= max(0.6, own + 0.3) and not site.tools["translated"](page, pages[best]):
+                # An overview repeats the descriptions of its pages. A copied one names the other page's topic and not its own.
+                named = [set(terms(pages[u]["h1"] or pages[u]["title"])) for u in (url, best)] if best else [set(), set()]
+                about, family = set(terms(page["parser"].description)), best and (urlsplit(best).path.startswith(urlsplit(url).path) or urlsplit(url).path.startswith(urlsplit(best).path))
+                if best and best != site.home and not family and count / len(told) >= max(0.6, own + 0.3) \
+                        and (named[1] - named[0]) & about and not (named[0] - named[1]) & about and not site.tools["translated"](page, pages[best]):
                     note("DESCRIPTION_OTHER_PAGE", url, f"“{page['parser'].description[:90]}” describes {site.path(best)}")
         parts = [plain(p) for p in re.split(r"\s[|–—·-]\s|\s?\|\s?", title) if plain(p)]
         if len(parts) != len(set(parts)):
@@ -769,6 +862,18 @@ def check_facts(site, note):
                     note("FACT_CONFLICT", min(where), f"opening hours {days}: {here} here, {there} on {len(places)} pages")
 
 
+def check_templates(site, note):
+    """Pages that break what their siblings share. At most eight lines per page and one line per cause."""
+    site_patterns.prepare(site)
+    causes, rows = Counter(), defaultdict(list)
+    for code, url, sentence, surprise in site_patterns.deviations(site):
+        rows[url, code].append((surprise, sentence))
+    for (url, code), found in rows.items():
+        found.sort(key=lambda f: (-f[0], f[1]))
+        shown = "; ".join(sentence for _, sentence in found[:4])
+        note(code, url, shown + (f"; and {len(found) - 4} more differences" if len(found) > 4 else ""))
+
+
 def run(pages, resolve, facts, incoming, alike, tools, note):
     """All checks. tools holds the helpers of site_review.py, which imports this module."""
     for page in pages.values():
@@ -786,5 +891,5 @@ def run(pages, resolve, facts, incoming, alike, tools, note):
                  if isinstance(node.get("address"), dict) and node["address"].get("postalCode")}
     site.one_place = len(postcodes) <= 1
     for check in (check_access, check_canonicals, check_redirects, check_sitemap, check_files, check_rendering,
-                  check_links, check_markup, check_words, check_rivals, check_languages, check_content, check_facts):
+                  check_links, check_markup, check_words, check_rivals, check_languages, check_content, check_facts, check_images_open, check_honesty, check_templates):
         check(site, note)

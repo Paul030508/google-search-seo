@@ -28,6 +28,7 @@ import zipfile
 import zlib
 
 from gsc_compare import load_table
+import site_patterns
 from seo_audit import FALLBACK, SKIP_DIRS, VOID_TAGS, deployment_url
 
 BLOCKS = set("""address article aside blockquote body caption dd details dialog div dl dt fieldset figcaption figure footer
@@ -154,11 +155,24 @@ RULES = {
     "MARKUP_UNSEEN": (6, "Google", "Show the content on the page or remove it from the markup.", "Every marked-up value is visible."),
     "MARKUP_LINK": (6, "Google", "Name the address of this page.", "Every address in the markup answers 200 and belongs to the page."),
     "EVENT_PAST": (6, "Google", "Remove past events from the markup, or add the next date.", "Every marked-up event lies ahead."),
+    "TEMPLATE_GAP": (4, "Practice", "Open the page beside a sibling. Add what is missing, unless the page is a deliberate exception.", "The page has what its siblings have, or the exception is noted."),
+    "TEMPLATE_EXTRA": (4, "Practice", "Open the page. Remove what does not belong there, unless it is a deliberate exception.", "The page has nothing that no sibling has, or the exception is noted."),
+    "TEMPLATE_RULE": (4, "Practice", "Open the page. Correct the side that is wrong, unless it is a deliberate exception.", "The statement is true for this page too."),
+    "TEMPLATE_VALUE": (4, "Practice", "Check the value against the source of the data.", "The value is confirmed or corrected."),
+    "SITEMAP_HOST": (1, "Google", "List the addresses of the host that the pages really use.", "Each sitemap entry answers 200 without a redirect and equals the canonical."),
+    "SITEMAP_UNWANTED": (1, "Google", "Decide whether the page should be found. Then correct either the sitemap or the page.", "The sitemap lists only pages that may be indexed."),
+    "CONTENT_BLOCKED": (1, "Google", "Deliver the content in the HTML, or allow the file in robots.txt.", "URL Inspection shows the content in the rendered HTML."),
+    "HIDDEN_LINK": (4, "Google", "Check the site for a break-in. Remove links that visitors cannot see.", "No link to another site stands in an invisible part."),
+    "PAID_LINK": (4, "Google", "Mark a paid link with rel=sponsored.", "Each paid link carries rel=sponsored or nofollow."),
+    "DATES_PASSED": (4, "Practice", "Add the next dates, or say that none are planned.", "At least one date lies ahead."),
+    "TEXT_IN_IMAGE": (4, "Google", "Write the content as text or as a table. Keep the picture as an extra.", "The figures stand in the HTML."),
+    "SENTENCE_DIFFERS": (4, "Practice", "Ask which figure is right, or whether the exception is meant.", "The figure is confirmed or corrected."),
+    "CARD_DIFFERS": (4, "Practice", "Fill card and page from one source.", "Card and page name the same figures."),
     "SCHEMA_CANDIDATE": (6, "Google", "Add the markup only if every value is visible on the page. Check the required fields first.", "Validate with the Rich Results Test."),
 }
 STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed and files", 6: "Trust and appearance"}
 # What keeps a page out of Google or misleads a buyer comes first, whatever its stage. Everything not named here is “medium”.
-URGENT = {"HTTP_NOINDEX", "NOINDEX_PRESENT", "ROBOTS_ROOT_BLOCKED", "SNIPPET_BLOCKED", "CANONICAL_TARGET", "CANONICAL_OTHER_ORIGIN", "SOFT_404", "MISSING_PAGE_200", "ROBOTS_EXPIRED",
+URGENT = {"HIDDEN_LINK", "CONTENT_BLOCKED", "SITEMAP_HOST", "TEXT_IN_IMAGE", "CARD_DIFFERS", "SENTENCE_DIFFERS", "TEMPLATE_RULE", "HTTP_NOINDEX", "NOINDEX_PRESENT", "ROBOTS_ROOT_BLOCKED", "SNIPPET_BLOCKED", "CANONICAL_TARGET", "CANONICAL_OTHER_ORIGIN", "SOFT_404", "MISSING_PAGE_200", "ROBOTS_EXPIRED",
           "ROBOTS_ASSETS", "ROBOTS_PAGE", "CONTENT_BY_SCRIPT", "EMPTY_INITIAL_HTML", "BROKEN_LINK", "PAGE_ERROR", "PRICE_NOT_VISIBLE", "MARKUP_CONFLICT", "INVALID_JSONLD", "STAGING_ADDRESS",
           "PAGE_NOFOLLOW", "CANONICAL_NOINDEX", "FACT_CONFLICT", "CLICK_ONLY", "NO_LINK_PATH", "SITEMAP_NOINDEX", "SITEMAP_ROBOTS", "HREFLANG_TARGET", "PLACEHOLDER_TEXT"}
 SMALL = {"SCHEMA_CANDIDATE", "MISSING_DESCRIPTION", "TITLE_CUT", "NO_AUTHOR", "NOT_COMPRESSED", "IMAGE_NO_SIZE", "NO_CONTEXT_LINK", "NO_NEXT_STEP", "NO_FACTS", "SLOW_START", "EMPTY_PROMISES", "WEAK_ANCHOR", "DEEP_PAGE",
@@ -998,6 +1012,8 @@ def review(target, base, gsc=None, limit=12):
         shares = Counter(u for t in set(pages[a]["topic"]) for u in owners[t] if place[u] > place[a])
         for b in sorted((u for u, n in shares.items() if n >= 2), key=place.get):
             left, right = set(pages[a]["topic"]), set(pages[b]["topic"])
+            if site_patterns.PAGE_NUMBER.search(a) or site_patterns.PAGE_NUMBER.search(b):
+                continue  # Page 2 of a list has the topic of page 1 by design.
             if re.findall(r"\d+", pages[a]["h1"] or pages[a]["title"]) != re.findall(r"\d+", pages[b]["h1"] or pages[b]["title"]):
                 continue  # Release 14.1 and 14.2, or part 1 and part 2, are a series.
             names = {pages[u]["h1"] or pages[u]["title"] for u in (a, b)}
@@ -1061,7 +1077,7 @@ def review(target, base, gsc=None, limit=12):
         stage, evidence, action, retest = RULES[code]
         items.sort(key=lambda item: strength.get(item[0], len(strength)))
         plan.append(dict(stage=stage, code=code, pages=len({u for u, _ in items}), evidence=evidence, action=action, retest=retest,
-                         examples=[dict(page=u, detail=d) for u, d in items[:8]], where=[u for u, _ in items]))
+                         examples=[dict(page=u, detail=d) for u, d in items[:30 if code.startswith("TEMPLATE_") or code.endswith("_DIFFERS") else 8]], where=[u for u, _ in items]))
         if impressions:
             plan[-1]["impressions"] = sum(impressions.get(u, 0) for u in {u for u, _ in items})
     for item in plan:
@@ -1133,7 +1149,7 @@ def show(result):
             counted = Counter(folder_of(u) for u in set(item["where"]))
             print("      Where: " + ", ".join(f"{place} {n} of {scope['folders'].get(place, n)}" for place, n in counted.most_common(3)))
         same = len({example["detail"] for example in item["examples"]}) == 1  # One mistake in a template needs one example.
-        shown = item["examples"][:1 if same else 8 if item["priority"] == "high" else 5]
+        shown = item["examples"][:1 if same else 30 if item["code"].startswith("TEMPLATE_") or item["code"].endswith("_DIFFERS") else 8 if item["priority"] == "high" else 5]
         for example in shown:
             print(f"      {example['page']}: {example['detail']}")
         rest = [u for u in dict.fromkeys(item["where"]) if u not in {e["page"] for e in shown}]
