@@ -80,6 +80,34 @@ with tempfile.TemporaryDirectory() as tmp:
     check_return_links(paired, broken="en", reported="de")
     check_return_links(paired, broken="de", reported="en")
 
+# The invented site with 24 planted problems and its repaired version.
+site_url = "https://example.com/"
+planted = json.loads((ROOT / "examples/makeover/problems.json").read_text(encoding="utf-8"))
+with tempfile.TemporaryDirectory() as tmp:
+    saved = str(Path(tmp) / "before.json")
+    review = invoke("site_review.py", "examples/makeover/before", "--base-url", site_url, "--save", saved, "--json")
+    repaired = invoke("site_review.py", "examples/makeover/after", "--base-url", site_url, "--compare", saved, "--json")
+files_only = invoke("seo_audit.py", "examples/makeover/before", "--base-url", site_url, "--json", "--no-fail")
+
+
+def seen_by_review(item):
+    page = site_url + item["page"]
+    if "link_to" in item:
+        return any(link["source"] == page and link["target"] == site_url + item["link_to"] for link in review["link_suggestions"])
+    return any(found["code"] in item["codes"] and (page in found["where"] or found["code"].startswith("SITEMAP")) for found in review["plan"])
+
+
+def seen_by_audit(item):
+    file = item["page"] + "index.html"
+    return any(found["code"] in item.get("codes", []) and (file in found["file"].split(", ") or found["code"].startswith("SITEMAP"))
+               for found in files_only["findings"])
+
+
+assert len(planted) == 24
+assert [item["problem"] for item in planted if not seen_by_review(item)] == []
+assert sum(map(seen_by_audit, planted)) == 7
+assert repaired["plan"] == [] and repaired["link_suggestions"] == [] and repaired["comparison"]["new"] == {}
+
 report = invoke("gsc_compare.py", "examples/traffic/before.csv", "examples/traffic/after.csv")
 assert report["exported"]["click_change"] == -85 and report["matched"]["click_change"] == 4
 translated = invoke("gsc_compare.py", "examples/traffic/before.fr.csv", "examples/traffic/after.csv")

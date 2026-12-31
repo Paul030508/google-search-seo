@@ -1,6 +1,6 @@
 # Performance and traffic diagnosis
 
-For two comparable CSV or ZIP exports use the [local comparison](evidence-tools.md). For interactive steps use [Browser operations](browser.md). For ranking analysis read [Ranking](ranking.md). Use the actual report scope, including rollout availability. Record what you could access and which comparisons remain untested.
+With the [connection](connect.md) start with `explain_change`. It compares equal periods, splits the change into seen less and clicked less, names pages, folders, queries, countries and devices, and lists Google updates of that time. For two comparable CSV or ZIP exports use the [local comparison](evidence-tools.md). For interactive steps use [Browser operations](browser.md). For ranking analysis read [Ranking](ranking.md). Use the actual report scope, including rollout availability. Record what you could access and which comparisons remain untested.
 
 ## Investigate a loss · G116–G120, G130–G133, G145
 
@@ -31,6 +31,26 @@ For two comparable CSV or ZIP exports use the [local comparison](evidence-tools.
 
 **Opportunity analysis** (G132). For comparable queries plot CTR horizontally, average position vertically, clicks by size and device by color. Compare against that site's distribution. Protect high-performing queries. For high CTR at weaker positions inspect the relevant page for unanswered needs. For low CTR check intent and absolute traffic before acting. Avoid universal CTR targets.
 
+## Did a change work? · G110, G130
+
+**Handbook procedure.** Before and after alone proves nothing. A season, a Google update or plain chance moves clicks too. Compare the changed pages with unchanged pages of the same site.
+
+**Strong: let chance choose.** For a change that fits many similar pages, such as titles of product pages, call `plan_test` with all of them. It pairs pages of similar size and draws one from each pair. Change only the drawn half, all on one day. Do not redraw because a favourite page landed in the wrong half.
+
+**Usual: compare with the rest.** Call `log_release` on the day of the change with the changed addresses. Later call `measure_effect` with its number. Three full weeks are the minimum, six to eight are better.
+
+| Verdict | Say |
+|---|---|
+| clear rise, clear fall | The gap is larger than the gaps this site shows anyway. Give the range, not only the middle. |
+| not distinguishable from the usual ups and downs | No effect proven. Not the same as no effect. The range shows what is still possible. |
+| unclear, already drifting apart | The groups moved apart before the change. Do not credit the change. |
+
+How it works: weekly clicks of both groups become one ratio per week. The weeks after the release are compared with every other block of the same length, a [moving block permutation test](https://arxiv.org/abs/1712.09089). A verdict must also survive when the trend from before the release is taken out. In simulations with 26 weeks before and 6 after, 7 of 100 changes without any effect were called clear, and 10 to 13 of 100 when the groups drifted apart by 0.5 to 2% a week. With 100 clicks a week a real rise of 30% was found in 85 of 100 cases, a rise of 20% in 59 and one of 10% in 25. With 20 clicks a week a rise of 30% was found in 56. Small sites need large effects or more pages. The range assumes that the groups did not drift.
+
+**What breaks it.** The changed pages also got a campaign. The unchanged pages were edited too. The changed pages took clicks from the unchanged ones, or link to them. The whole site changed, so nothing is left to compare. Name these limits with the result. Of ten measured changes without any effect, one can still look like a success, so do not celebrate the only one that worked.
+
+A test that shows **visitors** two versions of the same page is something else. Google asks for no cloaking, a canonical to the original, temporary redirects and an end once the result is in ([G110](sources/G110-a-b-testing-best-practices-for.md)).
+
 ## Reconcile measurement sources · G088, G133, G135
 
 - Search Console measures appearances and clicks on Google. Analytics measures site behavior. For the comparison in G133 filter sessions to source `google` and medium `organic`. Compare trends before raw totals. Check tagging coverage, consent or blockers, attribution, Pacific Time versus the Analytics time zone, recent data lag, bot handling, non-HTML files and traffic categories.
@@ -50,7 +70,7 @@ Check the date, actual property eligibility and exposed fields before offering a
 | Social or video property | G134 and G176 cover verified supported platforms and their Google performance, separate from in-platform views. Use the returned `sc-creator-profile:` site identifier. History starts at verification. G176 does not support adding or deleting these properties via that API. |
 | Combined brand | G178 describes automatically formed groups initially for at least two related verified properties including a platform property, with gradual rollout. Keep combined totals separate from their component properties. |
 
-**Authorized read example from G176.** Use only with a real permitted Search Analytics integration and the selected property. Replace the illustrative dates with available dates. This example supplies `type` for Web only. Verify the supported request for any other surface before adapting it. This top-ten request cannot establish exhaustive coverage.
+**Authorized read example from G176.** With the [connection](connect.md) call `search_analytics` with the same fields. Otherwise use it only with a real permitted Search Analytics integration and the selected property. Replace the illustrative dates with available dates. This example supplies `type` for Web only. Verify the supported request for any other surface before adapting it. This top-ten request cannot establish exhaustive coverage.
 
 ```json
 {

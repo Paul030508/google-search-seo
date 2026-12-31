@@ -1,6 +1,6 @@
 # Priorities for a specific site
 
-Use this for competing findings, a deadline or an industry-specific question. Preserve the user's requested format. An isolated copy request rarely needs an audit.
+Use this for competing findings, a deadline or an industry-specific question. For a full plan of one site use [grow](grow.md). Preserve the user's requested format. An isolated copy request rarely needs an audit.
 
 ## Choose the next action
 

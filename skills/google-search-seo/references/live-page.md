@@ -41,12 +41,12 @@ If `sitemap.xml` is missing, use the `Sitemap:` line in robots.txt. Without `cur
 | robots.txt or the sitemap comes back as HTML | A catch-all route or a redirect to a normal page answers instead of the file. Google extracts only valid rules, so HTML usually means no rules at all ([G065 L107–112](sources/G065-how-google-interprets-the-robots-txt.md)). Serve the real file, or a real 404. A redirect that ends at a real robots.txt is fine, because Google follows at least five hops. |
 | robots.txt status is not 200 | 4xx except 429 means no crawl restrictions, so a missing file is no defect. 429 and 5xx can stop crawling of the whole site and come first ([G065 L82–91](sources/G065-how-google-interprets-the-robots-txt.md)). |
 | Missing page returns 200, or 301/302 to the home page | Probable soft 404 setup. Confirm the text it shows ([G056](sources/G056-troubleshoot-google-search-crawling-errors.md)). |
-| Everything passes | The delivery is sound. Continue with content through [improve a page](improve.md) or with [Search Console](search-console.md). |
+| Everything passes | The delivery is sound. Continue with content through [improve a page](improve.md), with the [whole site](grow.md) or with [Search Console](search-console.md). |
 
 ## 3. Widen only as far as needed
 
 - Repeat for the `http://` address and the variant with or without `www`. All should reach one preferred address with permanent redirects.
-- For a whole site, take one page per template (home, category, detail, article) and one page that should be excluded. Follow a few internal links from the delivered HTML. Do not crawl the site. Pause between requests and stop on 429 or 5xx.
+- For a whole site, take one page per template (home, category, detail, article) and one page that should be excluded. Follow a few internal links from the delivered HTML. Pause between requests and stop on 429 or 5xx. To improve the site as a whole, use the polite copy in [make a whole site stronger](grow.md) instead of fetching pages by hand.
 - For speed use field data from Search Console or PageSpeed Insights supplied by the user. One lab run or a fast response on your connection is not a Core Web Vitals result. Targets are in [ranking](ranking.md).
 
 Report the time of the check, the final address and which observations are missing. Say plainly that index status stays open until the owner checks Search Console.

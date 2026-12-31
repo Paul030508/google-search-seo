@@ -1,0 +1,881 @@
+#!/usr/bin/env python3
+"""Turn a website copy into an ordered improvement plan: access, page topics, internal links, content, speed, trust.
+
+Reads a folder made by site_crawl.py or a static build. Runs offline and changes nothing.
+
+Usage:
+    python3 scripts/site_review.py COPY [--json]
+    python3 scripts/site_review.py BUILD --base-url https://example.com/ [--gsc pages.zip] [--save review.json]
+    python3 scripts/site_review.py BUILD --base-url https://example.com/ --compare earlier-review.json
+"""
+import argparse
+from collections import Counter, defaultdict, deque
+import csv
+from difflib import SequenceMatcher
+from html.parser import HTMLParser
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unicodedata
+from urllib.parse import quote, unquote, urljoin, urlsplit
+import zipfile
+import zlib
+
+from gsc_compare import load_table
+from seo_audit import SKIP_DIRS, VOID_TAGS, deployment_url
+
+BLOCKS = set("""address article aside blockquote body caption dd details dialog div dl dt fieldset figcaption figure footer
+form button h1 h2 h3 h4 h5 h6 header hr li main nav ol option p pre section summary table tbody td tfoot th thead tr ul br""".split())
+TEXT_BLOCKS = {"p", "li", "dd", "td", "th", "blockquote", "figcaption", "summary", "div", "section", "article", "main", "body", "dt", "address"}
+CHROME_NAMES = {"nav", "navbar", "navigation", "menu", "footer", "sidebar", "breadcrumb", "breadcrumbs", "cookie",
+                "cookies", "cookiebanner", "cookie-banner", "consent", "site-header", "site-footer"}
+STOP = set("""a about after all also an and any are as at be because been but by can do does for from get had has have how if in
+into is it its just like may me more most my no not of off on one only or other our out over so some than that the their
+them then there these they this to up us use was we were what when where which while who why will with you your
+aber alle als am an auch auf aus bei bis das dass dem den der des die dies diese dieser dir durch ein eine einem einen
+einer es für haben hat ich ihr ihre ihren im in ist ja kann kein keine man mit nach nicht noch nur ob oder ohne sehr sich sie
+sind so über um und uns unser unsere unserem unseren unserer vom von vor war was wenn wer wie wir wird wo zu zum zur zwischen
+au aux avec ce ces cette dans de des du elle en est et il ils la le les leur mais nos notre nous ou par pas pour que
+qui sa se ses son sont sur un une vos votre vous
+al como con del el esta este las lo los más o para pero por ser si sin su sus una uno y ya
+da di della che non per una sono il gli alla nel van het een voor met niet zijn dat""".split())
+GENERIC = set("""home homepage start startseite welcome willkommen herzlich index page untitled document website site web new
+page1 default services service leistungen leistung products product produkte produkt overview
+übersicht accueil bienvenue inicio bienvenido online official offizielle gmbh ltd inc llc ag kg""".split())
+# Fine in a title, too vague to choose a link by.
+FILLER = set("introduction guide guides tutorial download downloads einführung ratgeber anleitung tipps tips security sicherheit".split())
+VAGUE_ANCHORS = set("""click here|here|more|read more|learn more|see more|details|link|this page|this|continue|go|find out more|
+hier|hier klicken|klicken sie hier|mehr|mehr erfahren|mehr lesen|weiterlesen|weiter|mehr infos|mehr informationen|zum artikel|
+en savoir plus|lire la suite|ici|cliquez ici|plus|leer más|más|aquí|ver más|más información""".replace("\n", "").split("|"))
+PROMISES = re.compile(r"\b(?:" + "|".join("""your (?:(?:reliable|trusted|strong|competent) )?partner
+world[- ]class|market[- ]leading|leading provider|state[- ]of[- ]the[- ]art|best[- ]in[- ]class|cutting[- ]edge
+highest quality|top quality|second to none|tailor[- ]made solutions|bespoke solutions|innovative solutions|passion for
+one[- ]stop[- ]shop|excellent service|unparalleled|unrivall?ed
+ihr (?:(?:zuverlässiger|kompetenter|starker|verlässlicher) )?partner|höchste[r]? qualität|führender anbieter|marktführer
+maßgeschneiderte lösungen|individuelle lösungen|innovative lösungen|mit leidenschaft|aus einer hand|rundum[- ]sorglos
+erstklassig\\w*|einzigartig\\w*|modernste\\w*""".splitlines()) + r")\b", re.I)
+WELCOME = re.compile(r"^(?:a (?:very )?warm welcome|welcome(?: to)?|(?:herzlich )?willkommen|bienvenue|bienvenidos?|we are (?:pleased|delighted|happy)|"
+                     r"wir freuen uns|schön,? dass sie|in today's (?:fast|digital|modern)|in der heutigen)\b", re.I)
+UTILITY = re.compile(r"\b(?:imprint|impressum|legal|privacy|datenschutz\w*|cookies?|terms|agb|nutzungsbedingungen|contact|kontakt|"
+                     r"accessibility|barrierefreiheit\w*|sitemap|login|account|thanks?|danke|404|search|suche|newsletter|widerruf\w*|"
+                     r"mentions|confidentialité|conditions|privacidad|aviso|sign[- ]?(?:in|up)|register|log[- ]?in)\b", re.I)
+IDENTITY = re.compile(r"\b(?:about|team|company|who-we-are|über|ueber|uber|unternehmen|firma|impressum|imprint|contact|kontakt|"
+                      r"propos|nosotros|contacto|chi-siamo)\b", re.I)
+PRICE = re.compile(r"(?:[€$£]\s?\d|\d(?:[.,]\d{2})?\s?(?:€|EUR\b|USD\b|GBP\b|CHF\b))")
+BUY = re.compile(r"\b(?:add to (?:cart|basket|bag)|buy now|in den warenkorb|jetzt kaufen|ajouter au panier|añadir al carrito)\b", re.I)
+WORD = re.compile(r"[^\W_]+(?:[-'’][^\W_]+)*")
+TIME_LIMIT = 300  # Seconds for the technical audit of a large copy.
+
+# code: (stage, evidence line in references/evidence.md, action, retest)
+RULES = {
+    "HTTP_NOINDEX": (1, "Google", "Decide whether the page should be found. If so, remove noindex from the response header.", "Request the URL again and read x-robots-tag."),
+    "PAGE_ERROR": (1, "Google", "Restore the page, redirect it to its real successor or remove the links to it.", "Request the URL again and expect 200, or 404 without internal links."),
+    "BROKEN_LINK": (1, "Google", "Point the link at a working page or remove it.", "Crawl again and check that no internal link ends in an error."),
+    "ROBOTS_IS_HTML": (1, "Google", "Serve a real robots.txt or a real 404.", "Request /robots.txt and expect plain text."),
+    "GENERIC_TITLE": (2, "E1", "Write a title that names this page's topic first, then what sets it apart.", "Read the title without the page. It should be clear what the page offers."),
+    "SHARED_H1": (2, "Google", "Give every page its own main heading. A site name in the header should not be the h1.", "Each page has a different h1 that names its topic."),
+    "TITLE_H1_APART": (2, "E1", "Let title and main heading promise the same topic in natural words.", "Compare both lines after the change."),
+    "SAME_TOPIC": (2, "Google", "Give each page its own job, or merge them and redirect the weaker address. Check traffic and links first.", "Each page answers a different question in its title and heading."),
+    "NEAR_DUPLICATE": (2, "Google", "Merge the pages, or give each one content that only applies there.", "Run the review again. The pair should drop out."),
+    "SWAPPED_NAMES": (2, "Google", "Pages that differ only by a name risk the doorway policy. Keep those with real local or product facts, merge the rest.", "Each remaining page holds facts that would be wrong on its sibling."),
+    "DEEP_PAGE": (3, "E2", "Link the page from a hub or a strong related page.", "The page is reachable within three clicks from the home page."),
+    "NO_LINK_PATH": (3, "Google", "Link the page from a related page. A sitemap entry alone gives no context.", "The page is found by following links from the home page."),
+    "NO_CONTEXT_LINK": (3, "E2", "Add links from the running text of related pages. Use the suggestions below.", "At least one related page links here from its content."),
+    "WEAK_ANCHOR": (3, "E3", "Replace the link text with words that describe the target.", "The link text makes sense when read on its own."),
+    "LINK_TO_REDIRECT": (3, "Google", "Link straight to the final address.", "Crawl again and expect no internal redirects."),
+    "NOFOLLOW_INTERNAL": (3, "Google", "Remove nofollow from links to your own public pages.", "The link has no rel=nofollow."),
+    "THIN_MAIN": (4, "E4", "Answer the visitor's question on the page, or merge it into a page that does.", "A visitor can decide or act without searching again."),
+    "NO_FACTS": (4, "E5", "Add facts only this business can state: figures, prices, limits, photos, examples, sources.", "The text would be wrong on a competitor's site."),
+    "EMPTY_PROMISES": (4, "E5", "Replace the claim with the fact behind it, or delete it.", "Every quality claim has a number, example or source next to it."),
+    "SLOW_START": (4, "E5", "Answer the main question in the first lines and drop the greeting.", "The first paragraph names the topic and the answer."),
+    "NO_NEXT_STEP": (4, "Practice", "Offer the next useful step in the content, such as price, contact, booking or a related page.", "The main content has a working link or form for the next step."),
+    "HERO_LAZY": (5, "E6", "If this image is in the first view, remove loading=lazy and set fetchpriority=high.", "Compare LCP field data four weeks later. A lab run shows the direction at once."),
+    "HERO_NOT_IN_HTML": (5, "E6", "Put the address of the first large image into src or srcset instead of a script attribute.", "The image address is in the delivered HTML."),
+    "IMAGE_NO_SIZE": (5, "Google", "Set width and height, or reserve the space with aspect-ratio.", "Nothing jumps while the page loads."),
+    "BLOCKING_SCRIPTS": (5, "Google", "Add defer or async, or move scripts that are not needed for the first view.", "The first view appears without waiting for these files."),
+    "HEAVY_HTML": (5, "Google", "Remove embedded data and inline images from the HTML.", "The HTML stays well below Google's 2 MB limit for one file."),
+    "NOT_COMPRESSED": (5, "Practice", "Turn on gzip or Brotli for HTML, CSS and JavaScript.", "The response has a content-encoding header."),
+    "NO_IDENTITY": (6, "Google", "Show who runs the site: a linked about, contact or imprint page with real details.", "Every page links to it."),
+    "NO_AUTHOR": (6, "Google", "Name the author and why they know the subject, where readers would expect it.", "The article shows a byline."),
+    "SCHEMA_CANDIDATE": (6, "Google", "Add the markup only if every value is visible on the page. Check the required fields first.", "Validate with the Rich Results Test."),
+}
+STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed", 6: "Trust and appearance"}
+# Findings of the technical audit that keep pages out or send Google conflicting signals.
+AUDIT_FIRST = {"NOINDEX_PRESENT", "SNIPPET_BLOCKED", "ROBOTS_ROOT_BLOCKED", "SITEMAP_NOINDEX", "SITEMAP_ROBOTS", "SITEMAP_CANONICAL",
+               "CANONICAL_NOINDEX", "CANONICAL_SHARED", "CANONICAL_OTHER_ORIGIN", "CANONICAL_IN_BODY", "INVALID_CANONICAL",
+               "MULTIPLE_CANONICALS", "EMPTY_INITIAL_HTML", "BROKEN_LOCAL_LINK", "INVALID_HEAD_ELEMENT", "META_REFRESH",
+               "CONFLICTING_ROBOTS", "UNSUPPORTED_ROBOTS_NOINDEX", "SITEMAP_INVALID_XML"}
+AUDIT_TOPIC = {"MISSING_TITLE", "MULTIPLE_TITLES", "MISSING_H1", "MISSING_DESCRIPTION", "DUPLICATE_TITLE", "DUPLICATE_DESCRIPTION",
+               "HREFLANG_RETURN", "HREFLANG_SELF", "HREFLANG_INVALID", "HREFLANG_CONFLICT", "MISSING_IMG_ALT", "MISSING_VIEWPORT"}
+AUDIT_ACTIONS = {
+    "NOINDEX_PRESENT": "Ask first whether this page should be found. Remove noindex only if it should.",
+    "CANONICAL_SHARED": "Point each distinct page's canonical at itself.",
+    "CANONICAL_OTHER_ORIGIN": "Check whether this is a leftover staging or old address.",
+    "SITEMAP_NOINDEX": "List only pages that may be indexed, or remove a mistaken noindex.",
+    "SITEMAP_CANONICAL": "Let the sitemap and the canonical name the same address.",
+    "BROKEN_LOCAL_LINK": "Point the link at a working page or remove it.",
+    "EMPTY_INITIAL_HTML": "Deliver the main text in the HTML, or confirm that Google renders it.",
+    "MISSING_TITLE": "Write a title that names the page's topic.",
+    "DUPLICATE_TITLE": "Give each page its own title.",
+    "DUPLICATE_DESCRIPTION": "Describe each page on its own, or leave the description out.",
+    "MISSING_DESCRIPTION": "Add one or two concrete sentences to the pages that matter most.",
+    "MISSING_H1": "Add one main heading that names the topic.",
+    "MISSING_IMG_ALT": "Describe images that carry information. Use an empty alt for decoration.",
+}
+# These compare against a full file list. A partial copy would raise false alarms.
+NEEDS_ALL_FILES = {"BROKEN_LOCAL_LINK", "NO_INCOMING_LINK"}
+
+
+def words(text):
+    return [w.casefold() for w in WORD.findall(unicodedata.normalize("NFC", text))]
+
+
+def stem(word):
+    """Crude, consistent ending removal so that singular and plural meet. Good enough for matching, not for display."""
+    for ending in ("ungen", "en", "er", "es", "s", "e", "n"):
+        if word.endswith(ending) and len(word) - len(ending) >= 4:
+            return word[:-len(ending)] + ("ung" if ending == "ungen" else "")
+    return word
+
+
+def terms(text):
+    return [stem(w) for w in words(text) if w not in STOP and (len(w) > 2 or w.isdigit())]
+
+
+def title_parts(title):
+    return [part.strip().casefold() for part in re.split(r"\s[|–—·:-]\s|\s?\|\s?", title) if part.strip()]
+
+
+class PageParser(HTMLParser):
+    """Collect text blocks, links and media together with the region they stand in."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.stack = []  # (tag, region change, silent)
+        self.title, self.description, self.robots, self.base, self.canonical = "", "", [], None, None
+        self.blocks, self.links, self.images, self.head_scripts, self.jsonld = [], [], [], [], []
+        self.counts = Counter()
+        self.has_main = self.breadcrumb = self.author = False
+        self.buffer, self.block_links, self.block_region, self.block_tag = [], [], None, None
+        self.anchor = None
+        self.raw = None
+
+    def region(self):
+        for _, change, _ in reversed(self.stack):
+            if change:
+                return change
+        return "content"
+
+    def silent(self):
+        return any(item[2] for item in self.stack)
+
+    def flush(self):
+        text = " ".join("".join(self.buffer).split())
+        if text:
+            self.blocks.append(dict(tag=self.block_tag or "div", text=text, region=self.block_region or self.region(),
+                                    links=self.block_links))
+        self.buffer, self.block_links, self.block_region, self.block_tag = [], [], None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = {k: (v or "") for k, v in attrs}
+        if tag in BLOCKS:
+            self.flush()
+            if tag == "p" or tag in {"li", "td", "th", "tr", "dd", "dt", "option"}:
+                self.close_open({"p"} if tag not in {"li"} else {"p", "li"}, until={"ul", "ol", "table", "div", "section"})
+        names = set((a.get("class", "") + " " + a.get("id", "")).lower().split())
+        role, label = a.get("role", "").lower(), a.get("aria-label", "").lower()
+        inside_main = any(change == "main" for _, change, _ in self.stack)
+        change = None
+        if tag == "main" or role == "main":
+            change, self.has_main = "main", True
+        elif tag in {"nav", "aside"} or role in {"navigation", "contentinfo", "banner", "dialog"} or names & CHROME_NAMES:
+            change = "chrome"
+        elif tag in {"header", "footer"} and not inside_main and not any(t == "article" for t, _, _ in self.stack):
+            change = "chrome"
+        if names & {"breadcrumb", "breadcrumbs"} or "breadcrumb" in label or "brotkrumen" in label:
+            self.breadcrumb = True
+        if names & {"author", "byline", "post-author", "entry-author", "autor"} or a.get("rel", "").lower() == "author" or a.get("itemprop") == "author":
+            self.author = True
+        silent = tag in {"script", "style", "noscript", "template", "title", "textarea", "svg", "select"} or "hidden" in a
+        if tag not in VOID_TAGS:
+            self.stack.append((tag, change, silent))
+        if tag == "link" and "canonical" in a.get("rel", "").lower().split() and self.canonical is None:
+            self.canonical = a.get("href", "").strip()
+        elif tag == "base" and self.base is None:
+            self.base = a.get("href")
+        elif tag == "title" and not self.title:
+            self.raw = []
+        elif tag == "meta":
+            name = a.get("name", "").lower()
+            if name == "description" and not self.description:
+                self.description = a.get("content", "").strip()
+            elif name in {"robots", "googlebot"}:
+                self.robots.append(a.get("content", "").lower())
+            elif name == "author" and a.get("content"):
+                self.author = True
+        elif tag == "script":
+            kind = a.get("type", "").split(";")[0].strip().lower()
+            self.raw = []
+            if kind == "application/ld+json":
+                self.counts["jsonld"] += 1
+            elif a.get("src") and any(t == "head" for t, _, _ in self.stack) and kind in {"", "text/javascript", "application/javascript"} \
+                    and "async" not in a and "defer" not in a and "nomodule" not in a:
+                self.head_scripts.append(a["src"])
+        elif tag == "img" and not any(t in {"noscript", "template"} for t, _, _ in self.stack):
+            self.images.append(dict(src=a.get("src", ""), srcset=a.get("srcset", ""), lazy=a.get("loading", "").lower() == "lazy",
+                                    data_src=a.get("data-src") or a.get("data-lazy-src") or a.get("data-srcset") or "",
+                                    priority=a.get("fetchpriority", "").lower(), width=a.get("width", ""), height=a.get("height", ""),
+                                    style=a.get("style", ""), alt=a.get("alt"), region=self.region()))
+        elif tag == "a" and "href" in a:
+            self.anchor = dict(href=a["href"].strip(), text=[], region=self.region(), rel=a.get("rel", "").lower(),
+                               label=a.get("aria-label", "") or a.get("title", ""), block=len(self.blocks))
+        if tag in {"table", "video", "iframe", "form", "article", "time", "address", "button", "input", "canvas", "audio", "figure"}:
+            self.counts[tag] += 1
+            if self.region() != "chrome":
+                self.counts["main_" + tag] += 1
+
+    handle_startendtag = handle_starttag
+
+    def close_open(self, tags, until):
+        for index in range(len(self.stack) - 1, -1, -1):
+            name = self.stack[index][0]
+            if name in tags:
+                del self.stack[index:]
+                return
+            if name in until:
+                return
+
+    def handle_endtag(self, tag):
+        if tag in BLOCKS:
+            self.flush()
+        if tag in {"title", "script"} and self.raw is not None:
+            text = "".join(self.raw)
+            if tag == "title":
+                self.title = self.title or " ".join(text.split())
+            elif "@type" in text or "@graph" in text:
+                self.jsonld.append(text)
+            self.raw = None
+        if tag == "a" and self.anchor:
+            link = dict(self.anchor, text=" ".join("".join(self.anchor["text"]).split()))
+            self.links.append(link)
+            self.block_links.append(link)
+            self.anchor = None
+        for index in range(len(self.stack) - 1, -1, -1):
+            if self.stack[index][0] == tag:
+                del self.stack[index:]
+                break
+
+    def handle_data(self, data):
+        if self.raw is not None:
+            self.raw.append(data)
+            return
+        if self.silent() or any(t == "head" for t, _, _ in self.stack):
+            return
+        if data.strip() and not self.buffer:
+            self.block_region = self.region()
+            self.block_tag = next((t for t, _, _ in reversed(self.stack) if t in BLOCKS), "div")
+        if self.anchor is not None:
+            self.anchor["text"].append(data)
+        self.buffer.append(data)
+
+
+def schema_types(blocks):
+    found, pending = set(), []
+    for text in blocks:
+        try:
+            pending.append(json.loads(text))
+        except (ValueError, RecursionError):
+            continue
+    while pending:
+        node = pending.pop()
+        if isinstance(node, list):
+            pending.extend(node)
+        elif isinstance(node, dict):
+            kinds = node.get("@type", [])
+            found.update(k for k in (kinds if isinstance(kinds, list) else [kinds]) if isinstance(k, str))
+            pending.extend(v for v in node.values() if isinstance(v, (dict, list)))
+    return found
+
+
+def build_url(base, rel):
+    if rel.lower().endswith(("index.html", "index.htm")) and (("/" + rel).rsplit("/", 1)[1].lower() in {"index.html", "index.htm"}):
+        rel = rel[:rel.rfind("/") + 1]
+    return urljoin(base, quote(rel))
+
+
+def load_site(target, base):
+    """Return pages keyed by address, a resolver for links and facts about the copy."""
+    log = target / "crawl.json"
+    sources, facts, redirects, errors, permanent = [], dict(kind="build", complete=True), {}, {}, set()
+    if log.is_file():
+        crawl = json.loads(log.read_text(encoding="utf-8"))
+        base = crawl["base_url"]
+        facts = dict(kind="crawl", complete=crawl["complete"], checked=crawl["checked"], robots=crawl["robots"],
+                     known_but_not_fetched=crawl["known_but_not_fetched"], stopped=crawl["stopped"],
+                     sitemap=set(crawl["sitemap_urls"]), problems=crawl["problems"], skipped=crawl["skipped"])
+        for hop in crawl["start_redirects"]:
+            redirects[hop["url"]] = hop["to"]
+            permanent |= {hop["url"]} if hop["status"] in {301, 308} else set()
+        for entry in crawl["pages"]:
+            if entry.get("to"):
+                redirects[entry["url"]] = entry["to"]
+                permanent |= {entry["url"]} if entry["status"] in {301, 308} else set()
+            elif entry["status"] >= 400:
+                errors[entry["url"]] = entry["status"]
+            elif entry.get("file"):
+                path = (target / entry["file"]).resolve()
+                if not path.is_relative_to(target.resolve()):
+                    raise ValueError("crawl.json points outside its own folder.")
+                sources.append((entry["url"], path, entry))
+        home = crawl["home"]
+        audit_target = target / "site"
+    else:
+        if not base:
+            raise ValueError("Add --base-url with the address where this build is published.")
+        for parent, dirs, names in os.walk(target):
+            dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not (Path(parent) / d).is_symlink())
+            for name in sorted(names):
+                path = Path(parent) / name
+                if path.suffix.lower() in {".html", ".htm"} and path.is_file() and not path.is_symlink():
+                    sources.append((build_url(base, path.relative_to(target).as_posix()), path, {}))
+        home = base
+        audit_target = target
+    if not sources:
+        raise ValueError("No HTML pages found. Choose the folder made by site_crawl.py or the deployed build.")
+    if len(sources) > 2000:
+        raise ValueError("More than 2,000 pages. Review one section at a time.")
+    pages, aliases = {}, {}
+    for url, path, entry in sources:
+        parser = PageParser()
+        parser.feed(path.read_text(encoding="utf-8-sig", errors="replace"))
+        parser.flush()
+        header = entry.get("headers", {}).get("x-robots-tag", "").lower()
+        header_noindex = bool(re.search(r"(?:^|,)\s*(?:googlebot\s*:\s*)?(?:noindex|none)\b", header))
+        tokens = {t.strip() for value in parser.robots for t in value.split(",")}
+        meta_noindex = bool(tokens & {"noindex", "none"})
+        page = dict(url=url, file=path.name, parser=parser, title=parser.title, entry=entry,
+                    h1=next((b["text"] for b in parser.blocks if b["tag"] == "h1"), ""),
+                    bytes=entry.get("bytes") or path.stat().st_size, header_noindex=header_noindex,
+                    public=not (meta_noindex or header_noindex))
+        root = audit_target if facts["kind"] == "crawl" else target
+        try:
+            page["local"] = path.relative_to(root.resolve() if facts["kind"] == "crawl" else root).as_posix()
+        except ValueError:
+            page["local"] = None  # Kept beside the tree because two addresses share one file name.
+        pages[url] = page
+        aliases[url] = url
+    if facts["kind"] == "build":
+        for url in list(pages):
+            path = urlsplit(url).path
+            for variant in ((url.rstrip("/"), url + "index.html") if path.endswith("/") else (re.sub(r"\.html?$", "", url),)):
+                aliases.setdefault(variant, url)
+
+    def resolve(page_url, page_base, href):
+        """Return (address, page or None, went through a permanent redirect)."""
+        if not href or href.startswith("#"):
+            return None, None, False
+        try:
+            full = urljoin(urljoin(page_url, page_base or ""), href)
+            parts = urlsplit(full)
+            if parts.scheme not in {"http", "https"}:
+                return None, None, False
+            port = parts.port
+        except ValueError:
+            return None, None, False
+        host = parts.hostname or ""
+        if port and port != {"http": 80, "https": 443}[parts.scheme]:
+            host += f":{port}"
+        path = parts.path or "/"
+        path = path if "%" in path else quote(path, safe="/:@!$&'()*+,;=-._~")
+        address = f"{parts.scheme}://{host}{path}" + (f"?{parts.query}" if parts.query else "")
+        hops, moved = 0, False
+        while address in redirects and hops < 6:
+            address, moved, hops = redirects[address], moved or address in permanent, hops + 1
+        return address, aliases.get(address), moved
+
+    home = resolve(home, None, home)[1] or home
+    for page in pages.values():
+        page["canonical"] = resolve(page["url"], page["parser"].base, page["parser"].canonical)[0]
+    facts.update(base=base, home=home if home in pages else None, errors=errors, audit_target=audit_target)
+    return pages, resolve, facts
+
+
+def prepare(pages, resolve, facts):
+    """Derive content, topic and links per page."""
+    repeated = Counter()
+    for page in pages.values():
+        repeated.update({b["text"] for b in page["parser"].blocks})
+    title_terms, titles = Counter(), Counter(page["title"] for page in pages.values())
+    headings = Counter(page["h1"] for page in pages.values() if page["h1"])
+    for page in pages.values():
+        title_terms.update(set(terms(page["title"])))
+    total = len(pages)
+    brand = {t for t, n in title_terms.items() if total >= 4 and n > total * 0.6}
+    host = re.sub(r"^www\.", "", urlsplit(facts["base"]).hostname or "").replace("-", " ").replace(".", " ")
+    host_words = set(terms(host.rsplit(" ", 1)[0]))
+    parts = Counter(part for page in pages.values() for part in set(title_parts(page["title"])))
+    brand |= host_words
+    site_name = {w for part, n in parts.items() if total >= 4 and n > total * 0.5 for w in words(part)}
+    for page in pages.values():
+        p = page["parser"]
+        # Text that appears on most pages is template, wherever it stands.
+        shared = {text for text, n in repeated.items() if total >= 5 and n > total * 0.6}
+        wanted = "main" if any(b["region"] == "main" for b in p.blocks) else "content"
+        page["region"] = wanted
+        page["main"] = [b for b in p.blocks if b["region"] == wanted and b["text"] not in shared]
+        page["body"] = " ".join(b["text"] for b in page["main"])
+        page["tokens"] = words(page["body"])
+        page["terms"] = Counter(t for t in terms(page["body"]))
+        page["shared_h1"] = total >= 4 and headings[page["h1"]] > total * 0.5
+        title, heading = [t for t in terms(page["title"]) if t not in brand], [t for t in terms(page["h1"]) if t not in brand]
+        generic = {stem(w) for w in GENERIC | FILLER}
+        if page["shared_h1"]:
+            heading = []
+        # Judge the part of the title that is not the repeated site name. Short names such as “jj” count too.
+        own = [part for part in title_parts(page["title"]) if total < 4 or parts[part] <= total * 0.5
+               or page["url"] == facts["home"]]
+        ignore = GENERIC | STOP | set(words(host)) | (set() if page["url"] == facts["home"] else site_name)
+        page["names_topic"] = any(w not in ignore for part in own for w in words(part))
+        if not page["names_topic"] and page["url"] != facts["home"] and any(w not in GENERIC | STOP for w in words(page["title"])):
+            # The site or project name can be the subject. It is a gap only if the heading says more or other pages use the same title.
+            page["names_topic"] = titles[page["title"]] == 1 and (page["shared_h1"] or not any(w not in ignore for w in words(page["h1"])))
+        page["title_terms"] = [t for t in dict.fromkeys(title) if t not in generic]
+        page["h1_terms"] = [t for t in dict.fromkeys(heading) if t not in generic]
+        both = [t for t in page["h1_terms"] if t in page["title_terms"]]
+        page["topic"] = both or page["h1_terms"] or page["title_terms"]
+        slug = unquote(urlsplit(page["url"]).path).replace("-", " ").replace("_", " ").replace("/", " ")
+        page["utility"] = bool(UTILITY.search(slug) or UTILITY.search(page["title"]) or UTILITY.search(page["h1"]))
+        page["types"] = schema_types(p.jsonld)
+        page["out"] = []
+        for link in p.links:
+            address, target, moved = resolve(page["url"], p.base, link["href"])
+            if address and urlsplit(address).netloc == urlsplit(facts["base"]).netloc:
+                page["out"].append(dict(link, address=address, target=target, moved=moved,
+                                        content=link["region"] == wanted))
+            link["external"] = bool(address and urlsplit(address).netloc != urlsplit(facts["base"]).netloc)
+    return brand
+
+
+def graph(pages, home):
+    incoming, context = defaultdict(set), defaultdict(set)
+    for url, page in pages.items():
+        for link in page["out"]:
+            if link["target"] and link["target"] != url and "nofollow" not in link["rel"]:
+                incoming[link["target"]].add(url)
+                if link["content"]:
+                    context[link["target"]].add(url)
+    depth = {}
+    if home:
+        depth, queue = {home: 0}, deque([home])
+        while queue:
+            url = queue.popleft()
+            for link in pages[url]["out"]:
+                if link["target"] and link["target"] not in depth:
+                    depth[link["target"]] = depth[url] + 1
+                    queue.append(link["target"])
+    targets = {url: {link["target"] for link in page["out"] if link["target"] and link["target"] != url
+                     and "nofollow" not in link["rel"]} for url, page in pages.items()}
+    rank = dict.fromkeys(pages, 1 / len(pages))
+    for _ in range(40):
+        loose = sum(rank[u] for u in pages if not targets[u])
+        fresh = dict.fromkeys(pages, 0.15 / len(pages) + 0.85 * loose / len(pages))
+        for url, outs in targets.items():
+            for target in outs:
+                fresh[target] += 0.85 * rank[url] / len(outs)
+        rank = fresh
+    return incoming, context, depth, rank
+
+
+def similar_pages(pages):
+    """Find groups whose main text is nearly the same, and the words that differ."""
+    urls = [u for u, p in pages.items() if p["public"] and len(p["tokens"]) >= 40]
+    bags = {u: Counter(pages[u]["tokens"]) for u in urls}
+    pairs, compared = [], 0
+    for i, a in enumerate(urls):
+        for b in urls[i + 1:]:
+            longest = max(len(pages[a]["tokens"]), len(pages[b]["tokens"]))
+            if min(len(pages[a]["tokens"]), len(pages[b]["tokens"])) < 0.8 * longest:
+                continue
+            if pages[a]["canonical"] and pages[a]["canonical"] == pages[b]["canonical"]:
+                continue  # Already declared as versions of one page.
+            if sum((bags[a] & bags[b]).values()) < 0.8 * longest or compared >= 3000:
+                continue
+            compared += 1
+            left, right = pages[a]["tokens"][:3000], pages[b]["tokens"][:3000]
+            match = SequenceMatcher(None, left, right, autojunk=False)
+            if match.ratio() >= 0.85:
+                changed = set()
+                for kind, i1, i2, j1, j2 in match.get_opcodes():
+                    if kind != "equal":
+                        changed |= set(left[i1:i2]) | set(right[j1:j2])
+                pairs.append((a, b, match.ratio(), {w for w in changed if w not in STOP}))
+    parent = {u: u for u in urls}
+
+    def root(u):
+        while parent[u] != u:
+            u = parent[u]
+        return u
+    for a, b, _, _ in pairs:
+        parent[root(a)] = root(b)
+    groups = defaultdict(lambda: dict(urls=[], differing=set(), size=1.0))
+    for a, b, ratio, changed in pairs:
+        group = groups[root(a)]
+        group["differing"] |= changed
+        group["size"] = min(group["size"], ratio)
+    for u in urls:
+        if root(u) in groups:
+            groups[root(u)]["urls"].append(u)
+    return list(groups.values())
+
+
+def suggest_links(pages, home, context, rank, limit):
+    """Find sentences that already mention another page's topic but do not link to it."""
+    public = [u for u, p in pages.items() if p["public"] and not p["utility"]]
+
+    def weights(url):
+        vector = {t: (1 + math.log(n)) * math.log(1 + len(public) / seen_in[t]) for t, n in pages[url]["terms"].items()}
+        length = math.sqrt(sum(v * v for v in vector.values())) or 1
+        return {t: v / length for t, v in vector.items()}
+    seen_in = Counter(t for u in public for t in set(pages[u]["terms"]))
+    owners = Counter(frozenset(pages[u]["topic"]) for u in public)
+    vectors = {u: weights(u) for u in public}
+    result = []
+    for target in public:
+        topic = pages[target]["topic"]
+        if not topic or target == home or owners[frozenset(topic)] > 1:
+            continue  # Two pages claim this topic. Settle that before adding links.
+        rare = sorted(topic, key=lambda t: (seen_in[t], topic.index(t)))[:3]
+        if len(rare) == 1 and (seen_in[rare[0]] > max(3, 0.4 * len(public)) or len(rare[0]) < 5):
+            continue
+        need, options = set(rare), []
+        for source in public:
+            if source == target or source in context[target]:
+                continue
+            near = sum(v * vectors[target].get(t, 0) for t, v in vectors[source].items())
+            if near < (0.15 if len(rare) == 1 else 0.05):
+                continue  # The words match but the pages are about different things.
+            for block in pages[source]["main"]:
+                if block["tag"].startswith("h") or block["tag"] in {"pre", "code"} or not need <= set(terms(block["text"])):
+                    continue
+                # Parts of an address, email or identifier such as modules@example.org are no link text.
+                spans = [("" if re.search(r"[@/_.:\\]$", block["text"][:m.start()][-1:]) or re.match(r"[@/_\\(]|[.:]\w", block["text"][m.end():])
+                          else stem(m[0].casefold()), m.start(), m.end()) for m in WORD.finditer(block["text"])]
+                best = None
+                for i, (first, start, _) in enumerate(spans):
+                    if first not in need:
+                        continue
+                    missing = set(need)
+                    for j in range(i, min(len(spans), i + len(need) + 1)):
+                        missing.discard(spans[j][0])
+                        if not missing:
+                            if best is None or spans[j][2] - start < best[1] - best[0]:
+                                best = (start, spans[j][2])
+                            break
+                if not best:
+                    continue
+                phrase = block["text"][best[0]:best[1]]
+                if any(phrase.casefold() in link["text"].casefold() for link in block["links"]):
+                    continue
+                left, right = max(0, best[0] - 70), min(len(block["text"]), best[1] + 70)
+                options.append(dict(source=source, target=target, words=phrase,
+                                    sentence=("…" if left else "") + block["text"][left:right] + ("…" if right < len(block["text"]) else ""),
+                                    target_content_links=len(context[target])))
+                break
+        options.sort(key=lambda o: (-rank[o["source"]], o["source"]))
+        result += options[:3]
+    result.sort(key=lambda o: (o["target_content_links"], -rank[o["source"]], o["target"]))
+    return result[:limit]
+
+
+def first_image(page):
+    """The first content image that is not obviously an icon. A guess at the largest element, not a measurement."""
+    for image in page["parser"].images:
+        size = [int(v) for v in (image["width"], image["height"]) if v.isdigit()]
+        if image["region"] != page["region"] or (size and max(size) < 200):
+            continue
+        if re.search(r"\.svg(?:$|\?)|logo|icon|avatar|pixel|spacer", (image["src"] or image["data_src"]).lower()):
+            continue
+        return image
+    return None
+
+
+def check_page(page, home, note):
+    p, url = page["parser"], page["url"]
+    opening = next((b["text"] for b in page["main"] if b["tag"] in TEXT_BLOCKS and len(words(b["text"])) >= 5), "")
+    count = len(page["tokens"])
+    if page["title"] and not page["names_topic"] and not page["utility"] and (
+            url == home or not IDENTITY.search(urlsplit(url).path.replace("_", "-"))):
+        note("GENERIC_TITLE", url, f"“{page['title'][:90]}” names no topic")
+    elif page["title_terms"] and page["h1_terms"] and url != home and not page["utility"] and not any(
+            a == b or (min(len(a), len(b)) >= 5 and a[:5] == b[:5]) for a in page["title_terms"] for b in page["h1_terms"]) and not any(
+            t in page["body"][:600].casefold() for t in page["title_terms"]):
+        note("TITLE_H1_APART", url, f"title “{page['title'][:70]}”, heading “{page['h1'][:70]}”")
+    if page["utility"] or not count and p.counts["jsonld"] == 0 and not p.blocks:
+        return
+    media = sum(p.counts["main_" + kind] for kind in ("table", "video", "iframe", "form", "canvas", "audio"))
+    article = bool(page["types"] & {"Article", "BlogPosting", "NewsArticle"}) or (
+        p.counts["main_article"] == 1 and p.counts["main_time"] > 0) or bool(re.search(r"/(?:blog|news|ratgeber|magazin|guides?|articles?)/[^/]+", url))
+    # Short is fine when the page states facts or leads somewhere. Google sets no word count.
+    if count < 80 and not media and not re.search(r"\d", page["body"]) and sum(link["content"] for link in page["out"]) < 5:
+        note("THIN_MAIN", url, f"{count} words of page-specific text and no figure, table, form or video")
+    external = sum(link["external"] for link in p.links if link["region"] != "chrome")
+    photos = [i for i in p.images if i["region"] == page["region"]]
+    if count >= 120 and not re.search(r"\d", page["body"]) and not media and not external and len(photos) < 2:
+        note("NO_FACTS", url, f"{count} words without a figure, table, source or second image")
+    promises = list(dict.fromkeys(m[0].casefold() for m in PROMISES.finditer(page["body"])))
+    if len(promises) >= 2:
+        note("EMPTY_PROMISES", url, "“" + "”, “".join(promises[:4]) + "”")
+    if WELCOME.search(opening):
+        note("SLOW_START", url, f"starts with “{opening[:90]}”")
+    if count >= 80 and not media and not p.counts["main_button"] and not any(
+            link["region"] != "chrome" and not link["href"].startswith("#") for link in p.links):
+        note("NO_NEXT_STEP", url, "no link, button or form in the content")
+    weak = [link for link in page["out"] if link["content"] and link["target"] and not link["label"]
+            and link["text"].casefold().strip(" .…»›→>") in VAGUE_ANCHORS]
+    if weak:
+        note("WEAK_ANCHOR", url, f"“{weak[0]['text']}” → {weak[0]['address']}" + (f" and {len(weak) - 1} more" if len(weak) > 1 else ""))
+    blocked = [link for link in page["out"] if "nofollow" in link["rel"] and link["target"]]
+    if blocked:
+        note("NOFOLLOW_INTERNAL", url, f"“{blocked[0]['text'][:50]}” → {blocked[0]['address']}")
+    hero = first_image(page)
+    if hero:
+        shown = (hero["src"] or hero["data_src"])[:90]
+        if hero["data_src"] and (not hero["src"] or hero["src"].startswith("data:")):
+            note("HERO_NOT_IN_HTML", url, shown)
+        elif hero["lazy"]:
+            note("HERO_LAZY", url, shown)
+    unsized = [i for i in photos if i["src"] and not (i["width"] and i["height"]) and "aspect-ratio" not in i["style"]
+               and not re.search(r"\.svg(?:$|\?)|avatar|icon|logo", i["src"].lower())]
+    if unsized:
+        note("IMAGE_NO_SIZE", url, f"{len(unsized)} images, for example {unsized[0]['src'][:80]}. CSS may reserve the space, so check")
+    if p.head_scripts:
+        note("BLOCKING_SCRIPTS", url, f"{len(p.head_scripts)} in the head, for example {p.head_scripts[0][:80]}")
+    if page["bytes"] > 1_000_000:
+        note("HEAVY_HTML", url, f"{page['bytes'] / 1_000_000:.1f} MB of HTML")
+    headers = page["entry"].get("headers")
+    if headers is not None and page["bytes"] > 10_000 and not headers.get("content-encoding"):
+        note("NOT_COMPRESSED", url, f"{page['bytes'] // 1000} KB without content-encoding")
+    if article and not p.author and not any("author" in text for text in p.jsonld):
+        note("NO_AUTHOR", url, "looks like an article without a named author")
+    types = page["types"]
+    sells = any(BUY.search(b["text"]) for b in p.blocks if b["tag"] == "button") or any(BUY.search(link["text"]) for link in p.links)
+    if PRICE.search(page["body"]) and sells and not types & {"Product", "ProductGroup"}:
+        note("SCHEMA_CANDIDATE", url, "Product: price and buy button are visible")
+    if article and not types & {"Article", "BlogPosting", "NewsArticle"}:
+        note("SCHEMA_CANDIDATE", url, "Article: author, date and headline")
+    if p.breadcrumb and "BreadcrumbList" not in types:
+        note("SCHEMA_CANDIDATE", url, "BreadcrumbList: a visible breadcrumb exists")
+    if url == home and not types & {"WebSite", "Organization", "LocalBusiness"} and not any(t.endswith(("Business", "Organization", "Store")) for t in types):
+        note("SCHEMA_CANDIDATE", url, "Organization and WebSite on the home page")
+
+
+def run_audit(facts):
+    """Reuse the technical checker. Its findings keep their own codes."""
+    script = Path(__file__).with_name("seo_audit.py")
+    result = subprocess.run([sys.executable, str(script), str(facts["audit_target"]), "--base-url", facts["base"], "--json", "--no-fail"],
+                            capture_output=True, encoding="utf-8", errors="replace", timeout=TIME_LIMIT)
+    try:
+        report = json.loads(result.stdout)
+    except ValueError:
+        raise ValueError(f"The technical audit did not finish: {result.stderr[-200:]}") from None
+    findings = report["findings"]
+    return [f for f in findings if facts["kind"] == "build" or f["code"] not in NEEDS_ALL_FILES]
+
+
+def review(target, base, gsc=None, limit=12):
+    pages, resolve, facts = load_site(target, base)
+    prepare(pages, resolve, facts)
+    home = facts["home"]
+    incoming, context, depth, rank = graph(pages, home)
+    impressions = {}
+    if gsc:
+        dimension, table, _, _ = load_table(gsc, "page")
+        for address, row in table.items():
+            match = resolve(address, None, address)[1]
+            if match:
+                impressions[match] = impressions.get(match, 0) + row["impressions"]
+    found = defaultdict(list)
+
+    def note(code, url, detail):
+        found[code].append((url, detail))
+
+    audit = run_audit(facts)
+    public = {u for u, p in pages.items() if p["public"]}
+    for url, page in pages.items():
+        if page["header_noindex"]:
+            note("HTTP_NOINDEX", url, f"x-robots-tag: {page['entry']['headers']['x-robots-tag'][:80]}")
+    for address, status in facts["errors"].items():
+        sources = [u for u, p in pages.items() for link in p["out"] if link["address"] == address]
+        if sources:
+            note("BROKEN_LINK", sources[0], f"→ {address} answers {status}" + (f", linked from {len(set(sources))} pages" if len(set(sources)) > 1 else ""))
+        else:
+            note("PAGE_ERROR", address, f"answers {status}")
+    if facts.get("robots", {}).get("html_instead"):
+        note("ROBOTS_IS_HTML", facts["base"] + "robots.txt", "returns an HTML page")
+    shared = [u for u, p in pages.items() if p["shared_h1"]]
+    if shared:
+        note("SHARED_H1", shared[0], f"{len(shared)} pages share the heading “{pages[shared[0]]['h1'][:70]}”")
+    groups = similar_pages(pages)
+    alike = {u: i for i, group in enumerate(groups) for u in group["urls"]}
+    for group in groups:
+        differing = sorted(group["differing"])
+        swapped = len(group["urls"]) >= 2 and 0 < len(differing) <= 6 * len(group["urls"])
+        named = any(set(terms(pages[u]["h1"] + " " + pages[u]["title"])) & {stem(w) for w in differing} for u in group["urls"])
+        code = "SWAPPED_NAMES" if swapped and named else "NEAR_DUPLICATE"
+        for other in group["urls"][1:]:
+            note(code, other, "same group as " + urlsplit(group["urls"][0]).path)
+        note(code, group["urls"][0], f"{len(group['urls'])} pages share at least {group['size'] * 100:.0f}% of their text: "
+             + ", ".join(urlsplit(u).path for u in group["urls"][:5]) + (f". Only these words differ: {', '.join(differing[:10])}" if swapped else ""))
+    main_pages = [u for u in pages if u in public and not pages[u]["utility"]]
+    for i, a in enumerate(main_pages):
+        for b in main_pages[i + 1:]:
+            left, right = set(pages[a]["topic"]), set(pages[b]["topic"])
+            names = {pages[a]["h1"].casefold(), pages[b]["h1"].casefold()}
+            if len(names) == 2 and not any(re.search(r"\s", name) for name in names):
+                continue  # Two different product or package names, even if one contains the other.
+            if a in alike and alike[a] == alike.get(b) or len(left & right) < 2 or home in (a, b) or (
+                    pages[a]["canonical"] and pages[a]["canonical"] == pages[b]["canonical"]):
+                continue
+            if len(left & right) / len(left | right) >= 0.75:
+                note("SAME_TOPIC", a, f"“{pages[a]['title'][:60]}” and “{pages[b]['title'][:60]}” ({urlsplit(b).path})")
+    for url in main_pages:
+        page = pages[url]
+        if url != home and home:
+            if url not in depth and facts["complete"]:
+                note("NO_LINK_PATH", url, "not reachable by links from the home page")
+            elif depth.get(url, 0) > 3:
+                note("DEEP_PAGE", url, f"{depth[url]} clicks from the home page")
+            hub = len({link["target"] for link in page["out"] if link["content"] and link["target"]}) >= 3
+            if url in depth and not hub and not context[url] and len(main_pages) >= 4 and facts["complete"]:
+                note("NO_CONTEXT_LINK", url, f"{len(incoming[url])} pages link here, none from their content")
+    for url in pages:
+        page = pages[url]
+        moved = [link for link in page["out"] if link["moved"] and not UTILITY.search(urlsplit(link["address"]).path.replace("_", "-"))]
+        if moved:
+            note("LINK_TO_REDIRECT", url, f"“{moved[0]['text'][:50] or moved[0]['href'][:50]}” ends at {moved[0]['address']}")
+        if page["public"] and page["parser"].blocks:
+            check_page(page, home, note)
+    def works(page, link):
+        address, target, _ = resolve(page["url"], page["parser"].base, link["href"])
+        return address and (target or link["external"] or (facts["kind"] == "crawl" and address not in facts["errors"]))
+    if len(pages) >= 3 and not any(works(p, link) and IDENTITY.search(unquote(link["href"]).replace("_", "-") + " " + link["text"])
+                                   for p in pages.values() for link in p["parser"].links):
+        note("NO_IDENTITY", home or facts["base"], "no working link to an about, contact or imprint page")
+
+    strength = {u: i for i, u in enumerate(sorted(pages, key=lambda u: (-impressions.get(u, 0), -rank[u], u)))}
+    plan = []
+    grouped, by_file = defaultdict(list), {p["local"]: u for u, p in pages.items() if p["local"]}
+    for f in audit:
+        if f["code"] in AUDIT_FIRST | AUDIT_TOPIC:
+            names = f["file"].split(", ") if f["code"].startswith(("DUPLICATE_", "CANONICAL_SHARED")) else [f["file"]]
+            grouped[f["code"]] += [(by_file.get(name, name), f["message"][:200]) for name in names]
+    for code, items in grouped.items():
+        # A deliberate noindex is normal, so ask before calling it a defect.
+        shared_by = [int(m[1]) for m in (re.search(r"across (\d+) files", d) for d in {d for _, d in items}) if m]
+        plan.append(dict(stage=1 if code in AUDIT_FIRST else 2, code=code, pages=sum(shared_by) or len({u for u, _ in items}), evidence="Google",
+                         action=AUDIT_ACTIONS.get(code, "See references/local-audit.md for this code."), retest="Repeat the audit.",
+                         examples=[dict(page=u, detail=d) for u, d in items[:3]], where=[u for u, _ in items]))
+    for code, items in found.items():
+        stage, evidence, action, retest = RULES[code]
+        items.sort(key=lambda item: strength.get(item[0], len(strength)))
+        plan.append(dict(stage=stage, code=code, pages=len({u for u, _ in items}), evidence=evidence, action=action, retest=retest,
+                         examples=[dict(page=u, detail=d) for u, d in items[:3]], where=[u for u, _ in items]))
+        if impressions:
+            plan[-1]["impressions"] = sum(impressions.get(u, 0) for u in {u for u, _ in items})
+    plan.sort(key=lambda p: (p["stage"], -p.get("impressions", 0), -p["pages"], p["code"]))
+    ordered = sorted(pages, key=lambda u: strength[u])
+    links = suggest_links(pages, home, context, rank, limit)
+    overview = [dict(page=u, title=pages[u]["title"], topic=" ".join(pages[u]["topic"]), words=len(pages[u]["tokens"]),
+                     clicks_from_home=depth.get(u), linked_from=len(incoming[u]), linked_from_content=len(context[u]),
+                     internal_rank=round(rank[u] * len(pages), 2), indexable=pages[u]["public"],
+                     **({"impressions": impressions[u]} if u in impressions else {})) for u in ordered]
+    scope = dict(base_url=facts["base"], source=facts["kind"], pages=len(pages), indexable=len(public), complete=facts["complete"])
+    for key in ("known_but_not_fetched", "stopped"):
+        if facts.get(key):
+            scope[key] = facts[key]
+    if not home:
+        scope["note"] = "No home page in this copy, so click depth is unknown."
+    if gsc:
+        scope["pages_with_impressions"] = len(impressions)
+    return dict(scope=scope, plan=plan, link_suggestions=links, pages=overview)
+
+
+def compare(old, new):
+    """Which findings went away, stayed or appeared, counted by page and code."""
+    def keys(report):
+        return {(item["code"], place) for item in report["plan"] for place in item["where"]}
+    if old.get("scope", {}).get("base_url") != new["scope"]["base_url"]:
+        raise ValueError("The earlier review belongs to another site.")
+    before, after = keys(old), keys(new)
+    gone_pages = {p["page"] for p in old["pages"]} - {p["page"] for p in new["pages"]}
+
+    def tally(items):
+        return dict(sorted(Counter(code for code, _ in items).items()))
+    dropped = {item for item in before - after if item[1] in gone_pages}
+    return dict(before=len(before), after=len(after), resolved=tally(before - after - dropped), page_removed=tally(dropped),
+                remaining=tally(before & after), new=tally(after - before), pages_no_longer_in_copy=sorted(gone_pages))
+
+
+def show(result):
+    scope = result["scope"]
+    print(f"Site review of {scope['base_url']}: {scope['pages']} pages, {scope['indexable']} without noindex, "
+          f"{'complete copy' if scope['complete'] else 'PARTIAL copy, so missing pages prove nothing'}")
+    if "comparison" in result:
+        c = result["comparison"]
+        print(f"\nCompared with the earlier review: {c['before']} findings before, {c['after']} now")
+        for key in ("resolved", "page_removed", "remaining", "new"):
+            print(f"  {key.replace('_', ' ')}: " + (", ".join(f"{k} {v}" for k, v in c[key].items()) or "none"))
+    stage = None
+    for item in result["plan"]:
+        if item["stage"] != stage:
+            stage = item["stage"]
+            print(f"\n{stage}. {STAGES[stage].upper()}")
+        seen = f", {item['impressions']} impressions" if "impressions" in item else ""
+        print(f"  [{item['code']}] {item['pages']} page{'s' if item['pages'] != 1 else ''}{seen}. {item['action']} ({item['evidence']})")
+        for example in item["examples"]:
+            print(f"      {example['page']}: {example['detail']}")
+    if result["link_suggestions"]:
+        print("\nLINKS TO ADD, the words are already in the text")
+        for s in result["link_suggestions"]:
+            print(f"  {s['source']}\n      “{s['words']}” → {s['target']}\n      in: {s['sentence']}")
+    print("\nE1 to E6 are explained in references/evidence.md. Every line is a lead to verify on the page, not a verdict.")
+
+
+def main():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8" if "--json" in sys.argv else stream.encoding, errors="backslashreplace")
+    cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    cli.add_argument("target", type=Path, help="Folder made by site_crawl.py, or a static build with --base-url")
+    cli.add_argument("--base-url", type=deployment_url)
+    cli.add_argument("--gsc", type=Path, help="Search Console pages export. Orders the plan by impressions")
+    cli.add_argument("--links", type=int, default=12, help="Most link suggestions to print, default 12")
+    cli.add_argument("--save", type=Path, help="Write the full JSON here for a later --compare")
+    cli.add_argument("--compare", type=Path, help="Earlier review JSON of the same site")
+    cli.add_argument("--json", action="store_true")
+    args = cli.parse_args()
+    if not args.target.is_dir():
+        cli.error("Choose a folder: a site_crawl.py copy or a static build")
+    try:
+        result = review(args.target, args.base_url, args.gsc, max(0, args.links))
+        if args.compare:
+            result["comparison"] = compare(json.loads(args.compare.read_text(encoding="utf-8")), result)
+        if args.save:
+            args.save.write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
+    except (OSError, ValueError, KeyError, csv.Error, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error,
+            subprocess.TimeoutExpired) as error:
+        print(f"Review not completed: {error}", file=sys.stderr)
+        return 2
+    if args.json:
+        print(json.dumps(result, indent=1, ensure_ascii=False))
+    else:
+        show(result)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

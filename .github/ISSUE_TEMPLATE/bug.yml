@@ -41,7 +41,7 @@ body:
     id: version
     attributes:
       label: Version and environment
-      placeholder: 8.3.0, Claude Code on macOS, Python 3.12
+      placeholder: 9.1.0, Claude Code on macOS, Python 3.12
     validations:
       required: true
   - type: checkboxes

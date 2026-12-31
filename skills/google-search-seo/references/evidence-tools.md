@@ -20,6 +20,8 @@ node scripts/inspect_preview.cjs http://127.0.0.1:4173/de/ "main h1"
 
 ## Compare two Search Console exports
 
+With a [connection to Search Console](connect.md) no export is needed. `search_analytics` with `save_as` writes a CSV these tools read.
+
 Use [gsc_compare.py](../scripts/gsc_compare.py) with two separate UTF-8 CSV tables or ZIP exports, earlier period first. Use Python 3.9+ from the skill folder, or resolve the script path relative to this skill. Before running, verify the same property, search surface, filters, time zone and comparable complete windows. The CSV alone cannot establish those conditions. For a combined comparison export separate its two periods explicitly. Keep the original files unchanged.
 
 ```sh
@@ -34,6 +36,20 @@ python3 scripts/gsc_compare.py /path/before.zip /path/after.zip --dimension quer
 - Report `exported` for all visible rows and `matched` for shared keys separately when they differ. Name both denominators. If `opposite_click_directions` is true, lead with the discrepancy. Compute CTR as total clicks divided by total impressions and express the change in percentage points. A zero denominator yields null.
 - `one_sided` includes counts, observed totals and the highest-click examples present in only one export. Investigate truncation, changed URLs and filtering. Never report missing keys as zero, a new win or a confirmed loss. The gain and loss lists apply only to matched keys.
 - Compare the result against full report totals when available. Do not extrapolate matched-row changes to site-wide traffic or infer causality. For empty, truncated or noncomparable data follow [measurement](measurement.md). For an authorized live view follow [Search Console](search-console.md).
+
+## Find the queries worth working on
+
+Use [gsc_opportunities.py](../scripts/gsc_opportunities.py) with **one** export for one period. It needs clicks, impressions and position.
+
+```sh
+python3 scripts/gsc_opportunities.py queries.csv --brand "Miller" --limit 10
+python3 scripts/gsc_opportunities.py export.zip --dimension page
+```
+
+- `own_click_rate_by_position` is this site's average. It stays empty below five rows or 1,000 impressions in a band. Without it there is no verdict on click rates.
+- `low_click_rate` lists rows with less than half the clicks of the other rows in their band, only when chance is an unlikely cause. The reason can still be the result page, a different device mix or a query that Google answers itself.
+- `close_to_top` is ordered by how often people see the page. Check intent before working on it. `best_page` with “guessed from shared words” needs a look.
+- Search Console hides rare queries. Never add the rows up to a site total.
 
 ## Check for documentation changes
 
