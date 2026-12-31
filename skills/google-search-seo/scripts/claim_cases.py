@@ -115,6 +115,10 @@ SENTENCES += [
     ("Wissenschaftlich belegt: Pumpen sparen Strom.", {"STUDY"}), ("Climate-neutral delivery.", {"PROMISE"}), ("Klimaneutral produziert.", {"PROMISE"}), ("CO₂-neutral geliefert.", {"PROMISE"}), ("Made in Germany.", {"PROMISE"}),
     ("We answer within one working day.", {"NUMBER"}), ("Nobody in Leeds repairs pumps faster.", {"SUPERLATIVE"}),
     ("We plant a tree for every booking.", {"STATEMENT"}), ("Unsere Dichtungen sind vegan.", {"STATEMENT"}),
+    # Ranges: both ends count, and the first one takes the unit of the second.
+    ("Delivery takes three working days at most, usually within 3 working days.", set()), ("Delivery takes 3-8 working days.", {"NUMBER"}), ("Delivery takes between 3 and 5 working days.", set()), ("Delivery takes between 4 and 5 working days.", {"NUMBER"}),
+    ("Pump repair costs 189-250 €.", {"PRICE"}), ("Pump repair costs between 150 and 189 €.", {"PRICE"}), ("Wartung zwischen 1.200 und 1.450,50 €.", {"PRICE"}),
+    ("You do not pay for a quote, it is gratis.", {"MOVED"}), ("Free delivery of every pump.", {"PROMISE"}),
     # The same words without a fact.
     ("The first half of the course is theory.", set()), ("A quarter turn closes the valve.", set()), ("Third parties never see your address.", set()), ("Hundert Kleinigkeiten machen den Unterschied.", set()),
     ("The best time to drain a pump is autumn.", set()), ("Which certificates does a plumber need?", set()), ("Compare guarantees before you sign.", set()), ("One day the seal will wear out.", set()), ("Ask two technicians for a price.", set()),
@@ -209,6 +213,11 @@ def run_claim_cases(errors, tally):
         run(put("odd.html", page("<p>Pump repair costs £189 &amp; takes &lt;script&gt; 77 kg. Pump repair costs £189.</p>", '<meta name="description" content="Rated 4.8 out of 5 by 90 customers">')), "--source", known, "--proof", review)
         text = review.read_text(encoding="utf-8")
         check("proof page marks every fact", text.count('<mark class="ok">£189</mark>') == 2 and '<mark class="bad">77 kg</mark>' in text and "4.8 out of 5</mark>" in text, text[-1500:])
+        run(put("de.md", "Wir backen seit 1952 Brot für die Stadt Kassel. Das Bauernbrot mit 1.000 g kostet 5,40 Euro."), "--source", put("alt.html", page("<p>Seit 1962 backen wir Brot in Kassel.</p><table><tr><td>Bauernbrot</td><td>1 kg</td><td>5,40 €</td></tr></table>")), "--proof", review)
+        german = review.read_text(encoding="utf-8")
+        check("proof page speaks the language of the text", '<html lang="de">' in german and "Woher jede Angabe stammt" in german, german[-1500:])
+        check("proof page names the year in the source", "In der Quelle steht: “Seit 1962 backen wir" in german, german[-1500:])
+        check("proof page shows the row of a cell", german.count("Bauernbrot 1 kg 5,40 €” · alt.html") == 2, german[-1500:])
         check("proof page runs no script", "<script" not in text and "&lt;script&gt;" in text, text[-1500:])
         summary = tmp / "summary.md"
         done = run(put("lie.md", "Pump repair costs £99 | 50% off for @someone."), "--source", known, "--github", env=dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)))

@@ -72,11 +72,12 @@ Commit `facts.md` outside the published folder and give it to the [guard action]
 4. **STATEMENT** — The reading list. Go through it sentence by sentence. Something the business does, owns, has or is needs a source like any number. “We look at the pump together” may stay.
 5. **FACT_LOST** — Visitors may still need it. Put it back unless the owner dropped it.
 6. **Then read the text once yourself** for claims without “we”: “The workshop is in its third generation”. No tool finds all of them.
-7. Give the owner `proof.html`. It shows the pages with every fact marked, the passage it comes from beside it and, on top, the facts to confirm. A name ending in `.md` gives a plain table. Their yes is the last check. The file names internal sources, so keep it out of the published folder.
+7. Give the owner `proof.html`. It is in German if the text is German, otherwise in English. It shows the pages with every fact marked, the passage it comes from beside it and, on top, the facts to confirm. A name ending in `.md` gives a plain table. Their yes is the last check. The file names internal sources, so keep it out of the published folder.
 
 ## Limits
 
+- It does not calculate. “About 80 cents each”, worked out from €7.95 for ten, is reported. Show the owner the calculation, then enter the result with their yes.
 - It recognises claims by their form. In a test with 40 invented sentences it had never met, 15 stopped the check, 20 went to the reading list and 5 passed unnoticed. The exit code alone is no proof.
 - A number that occurs somewhere in the sources can prove the wrong sentence. With many source pages this gets more likely. How often it happens is [measured](https://github.com/Paul030508/google-search-seo/blob/main/docs/testing.md#claim-check-on-real-documentation-sites).
 - A source can be outdated or wrong. The tool proves where a fact comes from, not that it is true.
-- Counting words such as “three steps” and whole numbers up to twelve without a unit are not checked.
+- Counting words such as “three steps” and whole numbers up to twelve without a unit are not checked, unless they count something the business has, such as “nine technicians”.

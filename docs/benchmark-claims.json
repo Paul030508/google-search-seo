@@ -281,7 +281,7 @@
    "SQLite": {
     "pages": 40,
     "reported": 0,
-    "noted": 0,
+    "noted": 1,
     "examples": []
    }
   },
@@ -338,6 +338,12 @@
    "stopped": 0,
    "listed": 0,
    "unnoticed": 35
+  },
+  "rewrites": {
+   "texts": 4,
+   "facts": 35,
+   "reported": 3,
+   "noted": 5
   }
  }
 }

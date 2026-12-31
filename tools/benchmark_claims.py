@@ -183,6 +183,12 @@ def unseen():
                 found = [claim_check.KINDS[f["code"]][0] for f in claim_check.examine(draft, [source])[0]["findings"]]
                 seen.append("stopped" if any(found) else "listed" if found else "unnoticed")
             result[kind] = dict(sentences=len(seen), **{state: seen.count(state) for state in ("stopped", "listed", "unnoticed")})
+        found = []
+        for pair in data["rewrites"]:  # Whole texts that say the same as their source in other words.
+            source.write_text(pair["source"], encoding="utf-8")
+            draft.write_text(pair["text"].replace("\n", "\n\n"), encoding="utf-8")
+            found.append(claim_check.examine(draft, [source])[0])
+        result["rewrites"] = dict(texts=len(found), facts=sum(r["facts"] for r in found), reported=sum(r["unproven"] for r in found), noted=sum(not claim_check.KINDS[f["code"]][0] for r in found for f in r["findings"]))
     return result
 
 

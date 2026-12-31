@@ -227,7 +227,8 @@ def rank(rows, source, scope, brands=(), site=None, base=None, limit=10):
     by_query, by_page = "query" in rows[0], "page" in rows[0]
     brand_terms = [b.casefold() for b in brands]
     branded = [r for r in rows if by_query and any(b in r["query"].casefold() for b in brand_terms)]
-    rest = [r for r in rows if r not in branded] if branded else rows
+    apart = {id(r) for r in branded}
+    rest = [r for r in rows if id(r) not in apart]
     if not rest:
         raise ValueError("Every row contains the brand name. Nothing else to rank.")
     own = curve(rest)

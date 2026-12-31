@@ -111,8 +111,11 @@ PRICE = re.compile(rf"(?P<s1>[€$£])\s?(?P<n1>{NUM})(?:\s?(?P<x1>k|m|bn|{SCALE
 PHONE = re.compile(r"(?<![\w.,/-])(?:\+|00|\(?0)[\d(][\d\s()/.\-\u2013]{5,}\d(?![\w])")
 STANDARD = re.compile(r"\b(?:ISO|DIN|EN|IEC|SOC|PCI|ANSI|ASTM|BS)(?:[ /-](?:ISO|EN|IEC|DSS))*[ -]?\d+(?:[-:]\d+)*\b")
 QUANTITY = re.compile(rf"(?<![\w.,-])(?P<n>{NUM})(?:\s?(?P<x>{SCALE_WORD})\b)?(?P<plus>\s?\+)?(?:[ \u00a0-]?{BETWEEN}(?P<u>{UNIT_WORD})(?![\w²])|\s(?P<w>[^\W\d_][\w-]*)|(?![\w]))", re.I)
-RANGE = re.compile(rf"(?<![\w.,-])(?P<n>{NUM})\s?(?:-|–|—|to|bis|or|oder)\s?(?P<rest>{NUM}\s?-?{BETWEEN}(?P<u>{UNIT_WORD})(?![\w²]))", re.I)
-MONEY_RANGE = re.compile(rf"(?P<s>[€$£])\s?(?P<n>{NUM})\s?(?:-|–|—|to|bis)\s?(?P<rest>{NUM})(?!\s?[€$£%\w])|(?P<n2>{NUM})\s?(?:-|–|—|to|bis)\s?(?P<rest2>{NUM}\s?(?P<w>[€$£]|(?:{MONEY_WORD})\b))", re.I)
+RANGE = re.compile(rf"(?<![\w.,-])(?P<n>{NUM})\s?(?:-|–|—|to|bis|or|oder|(?P<pair>and|und))\s?(?P<rest>{NUM}\s?-?{BETWEEN}(?P<u>{UNIT_WORD})(?![\w²]))", re.I)
+MONEY_RANGE = re.compile(rf"(?P<s>[€$£])\s?(?P<n>{NUM})\s?(?:-|–|—|to|bis)\s?(?P<rest>{NUM})(?!\s?[€$£%\w])|(?P<n2>{NUM})\s?(?:-|–|—|to|bis|(?P<pair>and|und))\s?(?P<rest2>{NUM}\s?(?P<w>[€$£]|(?:{MONEY_WORD})\b))", re.I)
+YEAR = re.compile(r"\b(?:since|established|founded|est\.?|year|seit|gegründet|im jahre?)\s(?:in\s)?$", re.I)
+PAIR = re.compile(r"\b(?:between|zwischen)\s$", re.I)
+FREE = re.compile(r"\b(?:(?<!-)free(?! (?:from|of) (?!charge))|complimentary|no (?:extra )?charge|gratis\w*|kostenlos\w*|kostenfrei\w*)\b", re.I)
 SPELLED = re.compile(rf"(?<![\w-])(?P<limit>(?:within|in under|in less than|innerhalb|binnen)\s(?:von\s)?)?(?P<n>{IN_WORDS}|an?)[ -]{BETWEEN}(?P<u>{UNIT_WORD})(?![\w²])", re.I)
 MANY = re.compile(rf"(?<![\w-])(?P<about>(?:more than|nearly|almost|mehr als|fast|knapp)\s)?(?P<n>{IN_WORDS})(?P<of>\s(?:of|von))?\s(?=[^\W\d_])", re.I)
 # A share is a percentage in other words, so “half” proves “50%”.
@@ -264,6 +267,8 @@ def claims_in(text):
         if not m["x"] and not m["plus"] and all(isinstance(v, float) and v <= 12 and v == int(v) for v in values) and not (m["w"] and OWN.search(text) and COUNTED.match(text, m.start("w"))):
             return None  # Steps, list items, “3 reasons”.
         noun = (m["w"] or "").lower()
+        if re.fullmatch(r"(?:19|20)\d\d", m["n"]) and not m["x"] and not m["plus"] and YEAR.search(text[:m.start()]):
+            return "NUMBER", "year", values
         return "NUMBER", stem(noun) if noun and noun not in STOP else "", values
 
     def share(m):
@@ -302,15 +307,20 @@ def claims_in(text):
         take(PHONE, lambda m: ("CONTACT", "phone", {re.sub(r"\D", "", m[0].replace("(0)", "")).lstrip("0")}) if 7 <= len(re.sub(r"\D", "", m[0])) <= 15 else None)
         take(RATING, rating)
         for match in list(MONEY_RANGE.finditer(rest)):
+            if match["pair"] and not PAIR.search(rest[:match.start()]):
+                continue
             unit, number, name = (match["s"], match["rest"], "rest") if match["s"] else (match["w"], match["n2"], "n2")
             found.append(("PRICE", SYMBOLS[unit.lower()], frozenset(value_of(number)), match[0], match.start(name)))
-            rest = rest[:match.start(name)] + "\x00" * len(match[name]) + rest[match.end(name):]
+            end = match.end(name) if match["s"] else match.start("rest2")  # The dash goes too, or “-9 €” would not count as a price.
+            rest = rest[:match.start(name)] + "\x00" * (end - match.start(name)) + rest[end:]
         take(PRICE, price)
         take(CLOCK, clock)
         for match in list(RANGE.finditer(rest)):
+            if match["pair"] and not PAIR.search(rest[:match.start()]):
+                continue
             family, factor = UNITS[match["u"].lower()]
             found.append(("NUMBER", family, frozenset(scaled(value_of(match["n"]), factor)), match[0], match.start()))
-            rest = rest[:match.start("n")] + "\x00" * len(match["n"]) + rest[match.end("n"):]
+            rest = rest[:match.start()] + "\x00" * (match.start("rest") - match.start()) + rest[match.start("rest"):]
         take(QUANTITY, quantity)
     if WORDED.search(rest):
         take(SHARE, share)
@@ -554,7 +564,10 @@ class Evidence:
         self.sequences.append((" " + " ".join(words(text)) + " ", where, text))
         for sentence in SENTENCE.split(OUTLINE.sub("", text)):
             subject = topic(sentence)
-            entry = (subject if len(subject) >= 3 else subject | topic(about), sentence, where, lang, confirmed)
+            shown = sentence
+            if about.strip() and len(words(sentence)) < 3:  # “1 kg” alone explains nothing, its table row does.
+                shown = shorten(about if sentence in about else f"{about}: {sentence}", 200, placeholder=" …")
+            entry = (subject if len(subject) >= 3 else subject | topic(about), shown, where, lang, confirmed)
             made = claims_in(sentence)
             for kind, family, values, _, _ in made:
                 self.record(kind, family, values, entry)
@@ -603,6 +616,13 @@ class Evidence:
         for term in subject:
             shared.update(self.passages.get(term, ()))
         return bool(shared) and max(shared.values()) * 2 >= len(subject)
+
+    def free(self, subject):
+        """A source passage in which something about the same subject is free of charge."""
+        subject = {term for term in subject if not FREE.fullmatch(term)}
+        fitting = [(len(topic(part) & subject), part, where) for _, where, text in self.sequences if FREE.search(text) for part in SENTENCE.split(text) if FREE.search(part)]
+        count, text, where = max(fitting, key=lambda f: f[0], default=(0, "", ""))
+        return (None, text, where) if count else None
 
     def altered(self, kind, family, values, sentence):
         """The source sentence with the same words, if all such sentences state another value."""
@@ -676,17 +696,21 @@ def check(pages, evidence, sites):
             if not proof and (kind in {"SEAL", "PROMISE", "SUPERLATIVE"} and family != "standard" or family in {"vague", "limit"}):
                 source = evidence.wording(shown)
                 proof, same = ((None, source[0], source[1]), True) if source else (None, False)
+                if not proof and kind == "PROMISE" and FREE.search(shown):  # “A free trial” and “free of charge”: the same promise only if a person says so.
+                    proof = evidence.free(subject)
         if not proof:
             findings.append(dict(code=kind, page=page, claim=shown, sentence=sentence, fact=(family, values), near=near and dict(text=near[1], source=near[2])))
         else:
             proofs.append(dict(fact=(kind, family, values), page=page, claim=shown, sentence=sentence, evidence=proof[1], source=proof[2]))
+            if kind == "PROMISE" and not same:
+                findings.append(dict(code="MOVED", page=page, claim=shown, sentence=sentence, near=dict(text=proof[1], source=proof[2])))
             if kind in {"PRICE", "NUMBER", "RATING"} and proof[0] is not None and not (proof[4:] and proof[4] and proof[0] & subject):
                 others, better, count = evidence.closest(kind, family, subject)
                 fits = len(proof[0] & subject)
                 rival = better and count >= max(3, fits + 2) and not others & values
                 if rival:
                     proof = better
-                if rival or not same and (family or kind != "NUMBER"):
+                if rival or not same and (family not in {"", "year"} or kind != "NUMBER") and not proof[0] & topic(about):
                     findings.append(dict(code="MOVED", page=page, claim=shown, sentence=sentence, near=dict(text=proof[1], source=proof[2])))
 
     for page in pages:
@@ -854,17 +878,41 @@ def marked(text, marks):
     return out + escape(text[done:])
 
 
+# The person who signs off reads the page in the language of the text. German is the only second one so far.
+GERMAN = {
+    "RATING": "Bewertung oder Zahl der Bewertungen", "QUOTE": "Wörtliches Zitat", "SEAL": "Zertifikat, Auszeichnung, Zulassung oder Partner", "STUDY": "Berufung auf Studien oder Fachleute ohne Link",
+    "PROMISE": "Rechtlich bindendes Versprechen", "PRICE": "Preis oder Betrag", "NUMBER": "Zahl", "DATE": "Datum", "TIME": "Uhrzeit", "CONTACT": "Telefonnummer oder E-Mail-Adresse",
+    "PERSON": "Genannte Person", "FRESHENED": "Neueres Datum bei unverändertem Text", "GAP": "Offene Lücke oder Platzhalter", "MOVED": "Bekannter Wert in anderem Zusammenhang",
+    "SUPERLATIVE": "Superlativ oder Alleinstellung", "STATEMENT": "Neue Aussage über das Unternehmen", "FACT_LOST": "Angabe der alten Seiten, die jetzt fehlt",
+}
+LABELS = {
+    "en": dict(title="Where every fact comes from", ask="Please confirm, correct or strike out", none="No source", check="Please check", says="The source says",
+               count="{facts} facts checked, {proven} with a source, {unproven} without.", lead="{0}Green</mark> stands in a source, {1}red</mark> in none, {2}yellow</mark> needs a look. A source can still be outdated, so the last word is yours."),
+    "de": dict(title="Woher jede Angabe stammt", ask="Bitte bestätigen, berichtigen oder streichen", none="Keine Quelle", check="Bitte prüfen", says="In der Quelle steht",
+               count="{facts} Angaben geprüft, {proven} mit Quelle, {unproven} ohne.", lead="{0}Grün</mark> steht in einer Quelle, {1}Rot</mark> in keiner, {2}Gelb</mark> braucht einen Blick. Auch eine Quelle kann veraltet sein, das letzte Wort haben Sie."),
+}
+
+
+def language(pages):
+    """de or en. The text counts, because a Markdown draft states no language."""
+    counts = Counter(word for page in pages for word in page["tokens"])
+    return "de" if sum(counts[w] for w in ("der", "die", "und", "das", "mit", "für", "wir", "ist")) > sum(counts[w] for w in ("the", "and", "of", "with", "for", "we", "is", "to")) else "en"
+
+
 def write_review(path, result, detail):
     """The pages with every fact marked and its source beside it, for the person who signs off."""
+    lang = language(detail["pages"])
+    label = LABELS[lang]
     notes, asked = defaultdict(lambda: defaultdict(list)), {}  # page -> sentence -> [(words, class, note)]
     for item in detail["proofs"]:
         notes[item["page"]][item["sentence"]].append((item["claim"], "ok", f"“{item['evidence'][:220]}” · {item['source']}"))
     for item in detail["findings"]:
-        blocking, means, action = KINDS[item["code"]]
-        near = f" The source says: “{item['near']['text'][:220]}” · {item['near']['source']}" if item["near"] else ""
+        blocking, means, _ = KINDS[item["code"]]
+        means = GERMAN[item["code"]] if lang == "de" else means
+        near = f" {label['says']}: “{item['near']['text'][:220]}” · {item['near']['source']}" if item["near"] else ""
         if item["code"] == "MOVED":
             notes[item["page"]][item["sentence"]] = [n for n in notes[item["page"]][item["sentence"]] if n[0] != item["claim"]]
-        notes[item["page"]][item["sentence"]].append((item["claim"], "bad" if blocking else "ask", ("No source." if blocking and item["code"] == "NUMBER" else f"{'No source' if blocking else 'Please check'}. {means}.") + near))
+        notes[item["page"]][item["sentence"]].append((item["claim"], "bad" if blocking else "ask", (f"{label['none']}." if blocking and item["code"] == "NUMBER" else f"{label['none' if blocking else 'check']}. {means}.") + near))
     for item in result["findings"]:
         if KINDS[item["code"]][0]:
             asked.setdefault(item["sentence"], []).append(item["claim"])
@@ -887,10 +935,10 @@ def write_review(path, result, detail):
             body.append(f"<h2>{escape(page['name'])}</h2>" + "".join(rows))
     questions = "".join(f"<li>{marked(shorten(sentence, 400, placeholder=' …'), [(claim, 'bad', '') for claim in claims])}</li>" for sentence, claims in asked.items())
     path.write_bytes((f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Where every fact comes from</title><style>{STYLE}</style></head>
-<body><main><h1>Where every fact comes from</h1>
-<p class="lead">{result['facts']} facts on {result['pages']} page{'s' if result['pages'] != 1 else ''}, {result['proven']} with a source, {result['unproven']} without. <mark class="ok">Green</mark> stands in a source, <mark class="bad">red</mark> in none, <mark class="ask">yellow</mark> needs a look. A source can still be outdated, so the last word is yours.</p>
-""" + (f'<h2>Please confirm, correct or strike out</h2><ol class="ask">{questions}</ol>' if questions else "") + "\n".join(body) + "\n</main></body></html>\n").encode("utf-8"))
+<html lang="{lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{label['title']}</title><style>{STYLE}</style></head>
+<body><main><h1>{label['title']}</h1>
+<p class="lead">{label['count'].format(**result)} {label['lead'].format(*(f'<mark class="{kind}">' for kind in ('ok', 'bad', 'ask')))}</p>
+""" + (f'<h2>{label["ask"]}</h2><ol class="ask">{questions}</ol>' if questions else "") + "\n".join(body) + "\n</main></body></html>\n").encode("utf-8"))
 
 
 def examine(target, sources, facts=(), draft=False, detail=None):

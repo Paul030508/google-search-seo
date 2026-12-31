@@ -10,15 +10,15 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 745 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 762 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
 | `site_review.py` | 86 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, prices that differ between card, page and markup, phone links that dial another number, link suggestions, before and after comparison, damaged copies, language versions, error pages |
-| `claim_check.py` | 155 | Numbers in digits and words, units, currencies, dates, quotes, seals, promises, names, the same words without a fact, facts files with guesses, English and German |
+| `claim_check.py` | 167 | Numbers in digits and words, units, currencies, dates, quotes, seals, promises, names, the same words without a fact, facts files with guesses, English and German |
 | `seo_guard.py` | 107 | Lost pages, noindex in HTML and `_headers`, robots.txt, canonicals, redirects in five formats, collapsed titles, broken variables, prices, images, changed numbers, address endings, hreflang, structured data, links, harmless edits, staging copies, damaged lock files |
-| `log_review.py` | 12 | Real and fake Googlebot, IPv6, several hosts, four log formats, errors, parameters, pages never requested, no visitor address in the output |
+| `log_review.py` | 17 | Real and fake Googlebot, IPv6, several hosts, text, W3C and JSON logs, errors, parameters, pages never requested, no visitor address in the output |
 | `site_crawl.py` | 18 | robots.txt, redirects, refusals, bot checks, rate limits, partial copies, a test server that names its public address, against a temporary local server |
 | `search_console_server.py` | 114 | Sign-in, expired access, refusals, lost answers, approval before every change, reports, the test for an effect, against an invented Google |
 | `gsc_opportunities.py` | 15 | Own click rates, chance findings, decimal commas, brand queries, several pages per query, unusable exports |
@@ -167,7 +167,9 @@ A number in half a sentence is hard, because it may well stand somewhere else in
 
 One mistake in a pattern was repaired between writing and this result: it had switched the reading list off. After that only false alarms from the first two sets were worked on. The author wrote rules and sentences, in English and German. Read the row as “expect every eighth invention to slip through”, not as a guarantee. Other languages are covered for numbers, dates and contacts only.
 
-**A real update.** SQLite 3.55.0 states 4,080 facts by this measure. 343 have no source in 3.53.4, because the authors added new numbers. On a site with many honest changes the list gets long, and each line needs a person.
+**True texts, freely rewritten.** Four invented businesses, a physiotherapist, a kayak hire, a household product and a law firm, each with a source text and a page that says the same in other words. 35 facts checked, 3 reported by mistake, 5 more listed for reading. The three were “full refund” where the source says “refund in full”, “under 16” for “under 16s”, and “about 80 cents” each, worked out from €7.95 for ten applications. They stay unrepaired so that the texts remain a fair test. Three earlier rewrites had shown that the upper end of “2-3 days” was not read at all, and that was repaired before this test.
+
+**A real update.** SQLite 3.55.0 states 4,083 facts by this measure. 343 have no source in 3.53.4, because the authors added new numbers. On a site with many honest changes the list gets long, and each line needs a person.
 
 ## The makeover example
 

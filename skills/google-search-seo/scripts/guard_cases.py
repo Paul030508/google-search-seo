@@ -343,6 +343,18 @@ def run_guard_cases(errors, tally):
                  "Mozilla/5.0%20(compatible;%20Googlebot/2.1)\t-\texample.com\n")
         first, second = logs("iis.log", iis), logs("front.log", front, host="example.com")
         check("log_review.py", "IIS and CloudFront", first["pages"] == second["pages"] == 1 and first["first_day"] == "2026-12-01", (first, second))
+        bot = "Mozilla/5.0 (compatible; Googlebot/2.1)"
+        for name, line in {
+            "Caddy": dict(ts=1764583200.25, request=dict(remote_ip="203.0.113.9", client_ip="192.0.2.9", host="example.com:443", uri="/x?a=1", headers={"User-Agent": [bot]}), status=200),
+            "Cloudflare": dict(ClientIP="192.0.2.9", ClientRequestHost="example.com", ClientRequestURI="/x?a=1", ClientRequestUserAgent=bot, EdgeResponseStatus=200, EdgeStartTimestamp=1764583200000000000),
+            "Cloudflare with written time": dict(ClientIP="192.0.2.9", ClientRequestHost="example.com", ClientRequestURI="/x?a=1", ClientRequestUserAgent=bot, EdgeResponseStatus=200, EdgeStartTimestamp="2025-12-01T10:00:00Z"),
+            "Nginx": dict(remote_addr="192.0.2.9", host="example.com", request="GET /x?a=1 HTTP/1.1", status="200", http_user_agent=bot, time_local="01/Dec/2025:10:00:00 +0000"),
+        }.items():
+            result = logs("json.log", json.dumps(line) + '\n{"level":"info","msg":"started"}\n{"cut": \n', host="example.com")
+            check("log_review.py", f"JSON lines of {name}", (result["googlebot"], result["pages"], result["first_day"], result["unread"]) == (1, 1, "2025-12-01", 2), result)
+        umlaut = write(tmp / "umlaut", {"index.html": page("start", '<p><a href="/%C3%BCber/">Über uns</a></p>'), "über/index.html": page("über")})
+        result = logs("umlaut.log", log_line("192.0.2.7", "/", 200) + log_line("192.0.2.7", "/%c3%bcber/", 200) + log_line("192.0.2.7", "/%C3%BCber/", 200), umlaut)
+        check("log_review.py", "two spellings of one address", not codes(result) and result["distinct_pages"] == 2, result)
         plain = tmp / "common.log"
         plain.write_text('192.0.2.7 - - [01/Dec/2026:10:00:00 +0000] "GET / HTTP/1.1" 200 512\n')
         done = run("log_review.py", plain)

@@ -84,6 +84,7 @@ def corpus(folder):
     (folder / "rules/map.csv").write_text("from,to\n/a,/b\nhttps://example.com/x,/y/\n")
     (folder / "logs").mkdir()
     (folder / "logs/access.log").write_text("".join(LOG.format(d=1 + n % 28, p=p, s=s) for n, (p, s) in enumerate([("/", 200), ("/services/", 200), ("/old/", 404), ("/x?sort=a", 200), ("/a", 301)] * 8)))
+    (folder / "logs/json.log").write_text("".join(json.dumps(dict(ts=1764583200 + n, request=dict(client_ip="66.249.66.1", host="example.com", uri=u, headers={"User-Agent": ["Googlebot/2.1"]}), status=200)) + "\n" for n, u in enumerate(["/", "/services/", "/%c3%bc/?a=1"])))
     run("seo_guard", [folder / "new", "--base-url", BASE, "--save", folder / "lock.json"])
     run("site_review", [folder / "new", "--base-url", BASE, "--save", folder / "review.json"])
     new, old = folder / "new", folder / "old"
