@@ -17,6 +17,7 @@ from concurrent.futures import ThreadPoolExecutor
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from connection_cases import run_connection_cases
 from growth_cases import run_cases
 from site_review import RULES
 
@@ -85,7 +86,9 @@ def main() -> int:
     for item in ("SKILL.md", "references/index.md", "resources/head-seo-minimal.html",
                  "resources/jsonld-software.json", "scripts/seo_audit.py", "scripts/inspect_preview.cjs",
                  "scripts/check_updates.py", "scripts/gsc_compare.py", "scripts/site_crawl.py", "scripts/site_review.py",
-                 "scripts/gsc_opportunities.py", "scripts/growth_cases.py", "references/evidence.md"):
+                 "scripts/gsc_opportunities.py", "scripts/growth_cases.py", "references/evidence.md",
+                 "references/connect.md", "scripts/search_console_server.py", "scripts/search_console.py",
+                 "scripts/google_client.py", "scripts/measure_effect.py", "scripts/connection_cases.py"):
         if not (SKILL_ROOT / item).is_file():
             errors.append(f"Missing file: {item}")
     if errors:
@@ -886,8 +889,10 @@ def main() -> int:
     for code in sorted(triggered - declared):
         errors.append(f"Finding code {code} is missing from the source scan")
     # The site review, the crawler and the opportunity finder have their own cases and the same rule.
+    # The Search Console connection reports no finding codes, so only its cases count.
     before = sum(tally.values())
     reviewed = run_cases(errors, tally)
+    run_connection_cases(errors, tally)
     tests += sum(tally.values()) - before
     for code in sorted(set(RULES) - reviewed):
         errors.append(f"No offline case triggers {code} in site_review.py")

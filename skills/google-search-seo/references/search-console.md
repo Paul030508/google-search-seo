@@ -2,7 +2,7 @@
 
 Focused operational handbook for Google Search Console workflows, manual Google Search operators, and safe property changes. Product rules come from the cited sources; operational safety checks are handbook procedure.
 
-For interactive work follow [browser operations](browser.md). For disputed values or overlapping report rows use [research and extraction](research.md).
+If the tools from [Connect](connect.md) are available, use them first. They read the same data faster than the page and check each change. For steps they cannot do follow [browser operations](browser.md). For disputed values or overlapping report rows use [research and extraction](research.md).
 
 ## Hard boundaries
 
@@ -19,13 +19,19 @@ For interactive work follow [browser operations](browser.md). For disputed value
 3. **Run the live test** when checking current accessibility. Inspect rendered HTML, screenshot, and resource errors. Remember: `Google-InspectionTool` access alone does not prove ordinary `Googlebot` access ([G071](sources/G071-list-of-google-s-common-crawlers.md)), and a clean live test does not guarantee indexing or canonical selection.
 4. **Request indexing** only for a few fixed, eligible URLs when authorized (requires owner or full-user permissions). Request once per URL and record receipt or quota error. For many URLs, update and submit a sitemap instead. Recrawling takes days to weeks with no guarantee ([G055](sources/G055-ask-google-to-recrawl-your-website.md)); ordinary revisits for new exclusions can take months ([G101](sources/G101-block-search-indexing-with-noindex.md)).
 
+**With the connection:** `inspect_urls` covers step 2 for up to 500 addresses at a time. It is no live test and cannot request indexing. Both stay on the page behind the returned link.
+
 ### 2. Sitemap submission · G049, G050, G055, G131
 
 Verify the sitemap file contents, UTF-8 encoding, and canonical URLs first (see [Discovery](discovery.md)). Check the Sitemaps report for an existing entry or processing error before submitting. When authorized, verify the full resolved URL (accounting for any fixed host prefix in the input field), submit once, and report receipt, processing status, discovered URLs, and indexed pages as separate facts.
 
+**With the connection:** check with `sitemaps`, then use `make_change` with `submit_sitemap`. It asks the user, submits once and reads the entry back.
+
 ### 3. Reports & exports · G130, G131, G133, G178
 
 Match the report to the metric in [Measurement](measurement.md). Verify date window, search type (Web, Web multimodal, Image, Video, News, Discover), generative AI scope, country, and device filters before reading numbers. When exporting, verify headers, sample rows, and date range against the UI table, and note truncated rows or missing dimensions. Never average daily CTR percentages directly; recompute `sum(clicks) / sum(impressions)`.
+
+**With the connection:** `search_analytics` returns the same numbers with the request checked beforehand. Rows leave out rare queries, so take totals from a request without dimensions. Impressions from May 13, 2025 to April 27, 2026 were counted too high and never corrected, clicks were not affected ([Google's list of data anomalies](https://support.google.com/webmasters/answer/6211453?hl=en), read through search excerpts).
 
 ### 4. Settings, removals & feedback · G038, G104–G106, G109, G120
 

@@ -18,7 +18,7 @@ The interaction loop, retry limits, action log and safeguards here are **handboo
 | Preview a change | Use an existing read-only preview or compose the proposed values outside the website. | Typing, choosing or opening the control could itself commit an unauthorized change. |
 | Commit an authorized change | Bind it to one verified target and one intended difference. Record the prior state. | The target already has the desired value, has changed since inspection, or the actual effect is broader. For a match, report “already set” without writing. For a conflict, preserve the newer state. |
 
-Use the host's supported tools. An API example establishes the documented request shape only. Never infer that a callable integration, authentication or permission exists.
+Use the host's supported tools. An API example establishes the documented request shape only. Never infer that a callable integration, authentication or permission exists. For Search Console this skill brings its own [connection](connect.md). `status` tells whether it is signed in and may change anything.
 
 ## One action at a time
 

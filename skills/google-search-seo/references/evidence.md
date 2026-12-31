@@ -2,12 +2,12 @@
 
 **Handbook note.** `site_review.py` prints E1 to E6 next to its findings. This page says what stands behind each, how strong it is and where it ends. “Google” marks a point backed by Google's own documentation in the [source map](index.md). “Practice” marks ordinary craft without a study.
 
-**How it was checked.** Collected in December 2026. The study pages could not be opened in full from the working environment, so the figures come from search excerpts of these pages. Open the link before you quote a figure to a client. Archived Google documents were read in full.
+**How it was checked.** Collected in December 2026. The study pages and Google's help pages outside the archive could not be opened in full from the working environment, so the figures come from search excerpts of these pages. Open the link before you quote a figure to a client. Archived Google documents were read in full.
 
 | Grade | Meaning |
 |---|---|
 | **A** | Google documents it |
-| **B** | Controlled test on real traffic. Usually one site, published by the test vendor, which also decides what to publish |
+| **B** | Controlled test on real traffic or with real users. Many come from one site and a test vendor, which also decides what to publish |
 | **C** | Correlation in a large data set. Shows what goes together, not what causes it |
 | **D** | Laboratory setup, survey or expert opinion |
 
@@ -60,12 +60,29 @@ No figure here is a forecast for another site. SearchPilot, the source of most c
 
 **Use it.** Fix the first image and blocking scripts. Do not chase the last point of a lab score.
 
-## Clicks and AI answers · C, D
+## Clicks and AI answers · B, C, D
+
+- A [field experiment](https://papers.ssrn.com/sol3/papers.cfm?abstract_id=6513059) by Agarwal and Sen gave about 1,000 people a browser extension that showed or hid AI Overviews by chance for two weeks. When an overview appeared, clicks on normal results fell by roughly 40% and searches without any click rose by roughly a third. Working paper, 2026. The figures differ slightly between versions.
+- For [English Wikipedia](https://arxiv.org/abs/2602.18455) Khosravi and Yoganarasimhan estimate about 5% less monthly search traffic compared with the German and French editions. An earlier version of the paper said about 15% with another comparison. Read both as the order of magnitude for one very unusual site.
 
 - [Pew](https://www.pewresearch.org/short-reads/2025/07/22/google-users-are-less-likely-to-click-on-links-when-an-ai-summary-appears-in-the-results/) followed 900 US adults in March 2025. They clicked a normal result in 8% of searches with an AI summary and 15% without. Queries with a summary differ from those without, so the summary is not the only cause.
 - [Ahrefs](https://ahrefs.com/blog/ai-overview-brand-correlation/), 75,000 brands: correlation with AI Overview visibility was 0.66 for web mentions and 0.22 for backlinks. Well-known brands have more of everything.
 
-**Use it.** A loss of clicks at a stable position need not be a ranking problem. Check it with [measurement](measurement.md).
+**Use it.** A loss of clicks at a stable position need not be a ranking problem. `explain_change` separates seen less from clicked less, and `search_analytics` with `generativeAi` shows the site's own clicks inside these features ([connect](connect.md)).
+
+## Being cited in AI answers · D
+
+- [What Gets Cited](https://arxiv.org/abs/2605.25517) ran 252,000 comparisons of two sources in six language models. Matching the topic and standing higher in the list mattered most. A stated price and a recent date helped consistently. Pure formatting changes did next to nothing. It was a laboratory with product reviews, not a live search engine.
+- [Measuring Google AI Overviews](https://arxiv.org/abs/2605.14021) looked at 55,393 queries over 40 days. About 30% of the cited domains did not appear on the first page of results for the same query. So a citation without a top position happens, but the study cannot say what earned it.
+
+**Use it.** Answer the exact question on the page that is about it, state the price and keep dates honest. Do not buy a special format “for AI”.
+
+## Measuring an effect · A, D
+
+- The page comparison in [measurement](measurement.md) uses the test of [Chernozhukov, Wüthrich and Zhu](https://arxiv.org/abs/1712.09089), published in the Journal of the American Statistical Association in 2021. Google's own [CausalImpact](https://research.google/pubs/inferring-causal-impact-using-bayesian-structural-time-series-models/) rests on the same idea and names the same condition: the comparison group must not be touched by the change.
+- Google leaves rare queries out of tables but counts them in totals ([Search Central blog](https://developers.google.com/search/blog/2022/10/performance-data-deep-dive)). Sums of query rows are therefore always too low.
+
+**Use it.** Trust a result from the user's own site only with a comparison group. State the range.
 
 ## Popular advice without support
 
@@ -75,6 +92,7 @@ No figure here is a forecast for another site. SearchPilot, the source of most c
 | “You need an llms.txt” | Google Search does not use it, and it neither helps nor harms ([G036 L122–127](sources/G036-google-s-guide-to-optimizing-for.md)). |
 | “E-E-A-T is a ranking score” | Google calls it a concept, not a specific factor ([G035 L104–128](sources/G035-creating-helpful-reliable-people-first.md)). |
 | “Update the date to look fresh” | Google warns against it without a real change ([G035 L84](sources/G035-creating-helpful-reliable-people-first.md)). A [SearchPilot test](https://www.searchpilot.com/resources/case-studies/six-seo-test-results-that-stood-out-in-2026) gained about 20% by removing the old publish date and keeping an honest “last updated”. One site, 18 days. |
+| “This tool submits your pages to the index” | Google's Indexing API is for job postings and livestreams ([Google](https://developers.google.com/search/apis/indexing-api/v3/quickstart)). For other pages there is only the button in Search Console and the sitemap. |
 | “Position 1 gets X% of clicks” | Depends on query and result page. Use the site's own rates. |
 
 ## When sources disagree

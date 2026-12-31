@@ -12,7 +12,9 @@
 
 Tell Claude “Do SEO for my site” and point it at a folder, a ZIP or a public address. You get a verdict, the three changes that matter most as finished text or code, the full plan, and one short list of facts only you can supply.
 
-**321 offline cases** run on every change, and each of the 128 finding codes is triggered by at least one of them. The Python checks need no account, no API key and no packages.
+In Claude Code it can also [connect to your Google Search Console](#connect-your-search-console), read your real numbers, submit a sitemap after your yes, and measure weeks later whether a change worked.
+
+**435 offline cases** run on every change, and each of the 128 finding codes is triggered by at least one of them. The site checks need no account, no API key and no packages. Only the optional Search Console connection needs a Google sign-in.
 
 ## What it helps with
 
@@ -20,13 +22,16 @@ Tell Claude “Do SEO for my site” and point it at a folder, a ZIP or a public
 | --- | --- | --- |
 | **The whole site** | “Make my website much stronger on Google.” | An ordered plan, finished pages, link suggestions with the exact sentence, and a before and after comparison |
 | | “Here is my Search Console export. What should I work on?” | Queries close to the top, queries with unusually few clicks, and the page each one belongs to |
+| **Your Search Console** | “Why did my clicks drop in May?” | Seen less or clicked less, by page, query, country and device, next to the Google updates of that time |
+| | “Which of my pages does Google leave out, and why?” | The stored index status of each page and the fix that fits |
+| | “Did the new titles help?” | A comparison with pages you left alone, with a range and an honest “not proven” where that is the answer |
 | **Single questions** | “Check `dist/` before release. Pricing should be searchable, the preview should not.” | The file, the conflicting tag, the fix and how to retest it |
 | | “Why did we lose clicks? Here are two Search Console exports.” | A comparison that separates real changes from rows missing in one export |
 | **Web research and extraction** | “Does this page really say support is included in every plan?” | Each claim marked supported, contradicted or unverified, with the source location |
 | | “Pull this product table into a CSV with units and variants.” | Raw values with their source, and a note on anything incomplete |
 | **Browser steps** | “Check in Search Console why this URL is not indexed. Change nothing.” | Observed status, step by step, with nothing submitted without your go-ahead |
 
-Browser steps use the browser tools your Claude session already has. The skill supplies the procedure and the safeguards.
+The Search Console questions need the [connection](#connect-your-search-console). With exported files you get a simpler version of the first one. Browser steps use the browser tools your Claude session already has. The skill supplies the procedure and the safeguards.
 
 ## Install
 
@@ -55,6 +60,20 @@ cd google-search-seo
 python3 tools/check_examples.py
 ```
 
+## Connect your Search Console
+
+The Claude Code plugin brings its own local MCP server. It is written in plain Python, has no dependencies and talks to Google only. Say “Connect my Search Console” and Claude guides you through the set-up, which takes about ten minutes once. You create your own free access in Google Cloud, so no third party sits in between. [Set-up, tools and limits](skills/google-search-seo/references/connect.md)
+
+| You can | How it is protected |
+| --- | --- |
+| Read clicks, queries, pages, AI features, index status, sitemaps and speed | Read-only sign-in by default, stored on your computer. The results become part of your conversation with Claude. |
+| Submit or remove a sitemap, add, verify or remove a property | Needs a separate right, and the server asks **you** in a dialog each time. The question goes to you, not to Claude. Without a yes nothing changes. [What this does not protect against](SECURITY.md#safe-use) |
+| Measure whether a change worked | Changed pages are compared with unchanged ones, with a statistical test and a range. |
+
+Google offers no interface for requesting the indexing of ordinary pages, for the live test or for removals. Claude gives you the direct link to the page instead. The server does not run on claude.ai. There, attach an export or use a Search Console connector you already have.
+
+The sign-in and the reports are tested against an invented Google, not yet with a real account. [What that leaves open](docs/testing.md#search-console-connection)
+
 ## See it work
 
 ### A whole site
@@ -78,7 +97,7 @@ LINKS TO ADD, the words are already in the text
 | Check on the same 24 problems | Found |
 | --- | ---: |
 | Technical file check alone, the only site check up to version 8.3.0 | 7 |
-| Site review, new in version 9.0.0 | 24 |
+| Site review, since version 9.0.0 | 24 |
 | Findings left on the repaired version | 0 |
 
 The example and the checks were built together, so this shows what is covered, not how accurate the checks are on your site. [Results on real websites, including the mistakes](docs/testing.md#check-on-real-websites)
@@ -118,12 +137,14 @@ flowchart TD
     route -->|"whole site"| crawl["site_crawl.py<br/>polite copy, if no files exist"]
     crawl --> review["site_review.py<br/>six stages, links, comparison"]
     route -->|"what to work on"| chances["gsc_opportunities.py<br/>one export"]
+    route -->|"your Search Console"| server["search_console_server.py<br/>reads, asks before a change"]
     route -->|"release or missing page"| audit["seo_audit.py<br/>checks the built files"]
     route -->|"lost clicks"| gsc["gsc_compare.py<br/>compares two exports"]
     route -->|"research or extraction"| research["Research guide<br/>claim by claim"]
     route -->|"browser steps"| browser["Browser guide<br/>one verified step at a time"]
     review --> evidence
     chances --> evidence
+    server --> evidence
     audit --> evidence["Evidence<br/>file, tag, row or URL"]
     gsc --> evidence
     research --> evidence
@@ -139,14 +160,14 @@ flowchart TD
 - Audits are read-only. Files change only when you ask for a fix.
 - It does not run automated Google searches or scrape results, because [Google’s spam policies](https://developers.google.com/search/docs/essentials/spam-policies) prohibit that without permission.
 - It does not invent prices, reviews or search volumes, and it does not promise rankings or indexing.
-- Two tools can use the network, and only when called that way. `site_crawl.py` copies pages of one site. It obeys robots.txt, waits between requests and stops when the server refuses. `check_updates.py --online` reads two Google feeds. Everything else runs offline.
+- Three tools can use the network, and only when called that way. `site_crawl.py` copies pages of one site. It obeys robots.txt, waits between requests and stops when the server refuses. `check_updates.py --online` reads two Google feeds. `search_console_server.py` talks to Google and starts with the plugin, but sends nothing before a tool is used. Everything else runs offline.
 - Studies are [graded by strength](skills/google-search-seo/references/evidence.md), with their limits and contradictions. None of them is a promise for your site.
 
 ## Tested, not promised
 
 | What is checked | Result | Reproduce it |
 | --- | --- | --- |
-| Offline cases for the six Python tools | 321 of 321 pass | `python3 tools/package.py` |
+| Offline cases for the seven Python tools | 435 of 435 pass | `python3 tools/package.py` |
 | Finding codes triggered by a test | 128 of 128 | same command |
 | Worked examples, including the site makeover, repair and retest | pass | `python3 tools/check_examples.py` |
 | Python versions | 3.9 and 3.14 on Linux, 3.14 on Windows for the examples | [workflow runs](https://github.com/Paul030508/google-search-seo/actions/workflows/validate.yml) |

@@ -1,7 +1,7 @@
 {
   "name": "google-search-seo",
-  "version": "9.0.0",
-  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Also explains lost clicks and checks releases.",
+  "version": "9.1.0",
+  "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Connects Search Console, explains lost clicks and checks releases.",
   "author": {
     "name": "Paul Gottschalk",
     "url": "https://github.com/Paul030508"
@@ -13,5 +13,13 @@
     "google-search",
     "search-console",
     "structured-data"
-  ]
+  ],
+  "mcpServers": {
+    "search-console": {
+      "command": "${GOOGLE_SEARCH_SEO_PYTHON:-python3}",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/google-search-seo/scripts/search_console_server.py"
+      ]
+    }
+  }
 }

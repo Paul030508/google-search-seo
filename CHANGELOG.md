@@ -1,5 +1,16 @@
 # Changelog
 
+## 9.1.0
+
+Claude can now work with your Google Search Console directly.
+
+- Add a local MCP server that comes with the Claude Code plugin and also works on the command line. It reads search data, index status, sitemaps and page speed. [Set-up and tools](skills/google-search-seo/references/connect.md)
+- Submit or remove sitemaps and add, verify or remove properties. The server asks the person before each change, sends it once and checks the result. The sign-in is read-only unless you choose otherwise.
+- Explain a rise or fall: seen less or clicked less, by page, folder, query, country and device, next to Google updates and known data errors.
+- Measure whether a change worked by comparing changed with unchanged pages, and plan a fair test beforehand. Error rates from simulations are [documented](docs/testing.md#search-console-connection).
+- Add studies on AI Overviews, citations in AI answers and measuring effects to the [evidence page](skills/google-search-seo/references/evidence.md).
+- Extend the suite from 321 to 435 offline cases. The connection has not been tested with a real Google account yet.
+
 ## 9.0.0
 
 The skill now improves whole websites, not only single findings.

@@ -218,7 +218,11 @@ def place_on_site(items, target, base):
 
 
 def analyse(path, dimension=None, brands=(), site=None, base=None, limit=10):
-    rows, source, scope = load(path, dimension)
+    return rank(*load(path, dimension), brands, site, base, limit)
+
+
+def rank(rows, source, scope, brands=(), site=None, base=None, limit=10):
+    """The same report for rows from a file or straight from Search Console."""
     by_query, by_page = "query" in rows[0], "page" in rows[0]
     brand_terms = [b.casefold() for b in brands]
     branded = [r for r in rows if by_query and any(b in r["query"].casefold() for b in brand_terms)]

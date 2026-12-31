@@ -20,6 +20,8 @@ node scripts/inspect_preview.cjs http://127.0.0.1:4173/de/ "main h1"
 
 ## Compare two Search Console exports
 
+With a [connection to Search Console](connect.md) no export is needed. `search_analytics` with `save_as` writes a CSV these tools read.
+
 Use [gsc_compare.py](../scripts/gsc_compare.py) with two separate UTF-8 CSV tables or ZIP exports, earlier period first. Use Python 3.9+ from the skill folder, or resolve the script path relative to this skill. Before running, verify the same property, search surface, filters, time zone and comparable complete windows. The CSV alone cannot establish those conditions. For a combined comparison export separate its two periods explicitly. Keep the original files unchanged.
 
 ```sh

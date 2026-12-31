@@ -22,12 +22,13 @@ python3 scripts/site_review.py /path/to/dist --base-url https://example.com/ --s
 # A public site the user owns or asked about, when network access is permitted
 python3 scripts/site_crawl.py https://example.com/ /path/to/new-folder --max-pages 40
 python3 scripts/site_review.py /path/to/new-folder --save before.json
-# A Search Console export, whenever the user can supply one
+# Search Console, if connected: status, then opportunities with site_folder. Otherwise an export
 python3 scripts/gsc_opportunities.py queries.csv --brand "Miller" --site /path/to/new-folder
 ```
 
 - [site_crawl.py](../scripts/site_crawl.py) copies pages of one host, one request at a time. It obeys robots.txt, waits between requests, sends no forms, skips cart and logout addresses and stops when the server refuses. Tell the user before you start it, how many pages it will fetch and at what pace. Never raise the limit to get around a refusal.
 - [site_review.py](../scripts/site_review.py) includes the [technical audit](local-audit.md) and adds what one page cannot show: click depth, links between pages, pages that compete, texts that differ only by a name, missing facts, slow first images and sentences that should carry a link. `--gsc pages.csv` puts pages people already see first.
+- **Search Console first.** Look for the tools described in [Connect](connect.md). With them call `opportunities` with the site folder and `inspect_urls` with the same folder. That shows in two steps where people already look and which pages Google leaves out. Not connected? Offer the set-up once, in one sentence, and go on without it.
 - [gsc_opportunities.py](../scripts/gsc_opportunities.py) compares each query with the site's **own** click rates. It names queries close to the top, queries with unusually few clicks, topics, questions and, with both columns in the export, queries served by several pages. The click figures show the site's own averages. They are not a forecast.
 
 Read the first line of the review. **PARTIAL copy** means missing pages prove nothing. If the pages are empty without JavaScript, stop and check [rendering](rendering.md), because the tools read delivered HTML only.
@@ -107,7 +108,7 @@ python3 scripts/site_review.py /path/to/changed-build --base-url https://example
 
 - `resolved` is work done. `page removed` counts findings that vanished only because a page is gone, so check its redirect. `new` must be empty or explained.
 - Read the money pages once more as a stranger. A page can pass every check and still say nothing.
-- After release note the date. Compare equal periods for the changed pages and for unchanged pages, usually after four weeks or more ([measurement](measurement.md)). Google itself advises waiting a few weeks ([G033 L41–43](sources/G033-seo-starter-guide-the-basics.md)).
+- On the day of release call `log_release` with the changed addresses, or note date and addresses. If the sitemap changed, offer to submit it. After six to eight weeks `measure_effect` says whether the changed pages gained more than the others ([measurement](measurement.md)). Without the connection compare equal periods for both groups. Google itself advises waiting a few weeks ([G033 L41–43](sources/G033-seo-starter-guide-the-basics.md)).
 - A clean review proves that the defects are gone. It says nothing about rankings.
 
 ## Answer format

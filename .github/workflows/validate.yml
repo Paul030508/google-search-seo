@@ -65,7 +65,8 @@ jobs:
           if ($LASTEXITCODE -ne 1 -or ($report | ConvertFrom-Json).html_expectations.conflicts -ne 1) {
             throw 'The first audit should flag the pricing page'
           }
-          exit 0
+          python ./skills/google-search-seo/scripts/connection_cases.py
+          exit $LASTEXITCODE
 
   browser:
     name: Browser inspector
