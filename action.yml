@@ -1,5 +1,5 @@
 name: SEO guard
-description: Fail a pull request that would make pages disappear from Google. Compares the built site with a saved snapshot.
+description: Fail a pull request that would make pages disappear from Google, or that states facts nobody confirmed.
 author: Paul Gottschalk
 branding:
   icon: shield
@@ -20,6 +20,12 @@ inputs:
     default: ""
   allow:
     description: Deliberate changes, separated by spaces or line breaks, for example PAGE_LOST:/old/*
+    default: ""
+  facts:
+    description: Table of confirmed facts, for example facts.md. Turns on the claim check, which needs facts, source or both
+    default: ""
+  source:
+    description: Folder with the pages that are already published. Their facts count as known
     default: ""
 
 runs:
@@ -42,3 +48,18 @@ runs:
         for rule in $ALLOW; do options+=("--allow=$rule"); done
         python=$(command -v python3 || command -v python)
         PYTHONUTF8=1 "$python" "$GUARD" "$SITE" --base-url "$BASE_URL" --against "$LOCK" --github ${options[@]+"${options[@]}"}
+    - name: Find facts without a source
+      # Runs after a failed comparison too, so that one push shows everything.
+      if: ${{ !cancelled() && (inputs.facts != '' || inputs.source != '') }}
+      shell: bash
+      env:
+        CLAIMS: ${{ github.action_path }}/skills/google-search-seo/scripts/claim_check.py
+        SITE: ${{ inputs.path }}
+        FACTS: ${{ inputs.facts }}
+        SOURCE: ${{ inputs.source }}
+      run: |
+        options=()
+        if [ -n "$FACTS" ]; then options+=(--facts "$FACTS"); fi
+        if [ -n "$SOURCE" ]; then options+=(--source "$SOURCE"); fi
+        python=$(command -v python3 || command -v python)
+        PYTHONUTF8=1 "$python" "$CLAIMS" "$SITE" "${options[@]}" --github

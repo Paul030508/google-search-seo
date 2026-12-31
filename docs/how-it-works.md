@@ -6,6 +6,7 @@
 flowchart TD
     ask["Your request<br/>URL, HTML, website ZIP, log or export"] --> route{"SKILL.md picks<br/>one workflow"}
     route -->|"whole site"| review["site_crawl.py, site_review.py<br/>polite copy, six stages, comparison"]
+    route -->|"new text"| claims["claim_check.py<br/>every fact needs a source"]
     route -->|"release"| audit["seo_audit.py, seo_guard.py<br/>check the files, compare with the last state"]
     route -->|"large site"| logs["log_review.py<br/>what Googlebot really requested"]
     route -->|"your numbers"| server["search_console_server.py<br/>reads, asks before a change"]
@@ -13,6 +14,7 @@ flowchart TD
     route -->|"research, browser"| guides["Guides<br/>claim by claim, step by step"]
     review --> evidence["Evidence<br/>file, tag, row or URL"]
     audit --> evidence
+    claims --> evidence
     logs --> evidence
     server --> evidence
     gsc --> evidence
@@ -24,6 +26,7 @@ flowchart TD
 | Tool | Job |
 | --- | --- |
 | [site_review.py](../skills/google-search-seo/scripts/site_review.py) | Judges a whole site: topics, links, content, speed, trust. Suggests links in existing sentences |
+| [claim_check.py](../skills/google-search-seo/scripts/claim_check.py) | Compares every fact in new text with the old pages and the owner’s answers. Writes a proof page for sign-off |
 | [seo_guard.py](../skills/google-search-seo/scripts/seo_guard.py) | Saves what Google can see on every page and blocks a build that changes it |
 | [seo_audit.py](../skills/google-search-seo/scripts/seo_audit.py) | Technical check of built files, also with a stated goal per page |
 | [log_review.py](../skills/google-search-seo/scripts/log_review.py) | Reads server logs and separates real from fake Googlebot |

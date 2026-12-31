@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """What Googlebot really requested. Reads server logs, separates real from fake Googlebot and shows wasted crawling.
 
-Reads Apache and Nginx logs in the common or combined format, with or without the host in front, and W3C logs with a
-#Fields line (IIS, CloudFront). Files may be gzipped. No visitor address is printed or stored.
+Reads Apache and Nginx logs in the common or combined format, with or without the host in front, W3C logs with a
+#Fields line (IIS, CloudFront), and logs with one JSON object per line (Caddy, Cloudflare Logpush, Nginx). Files may be gzipped. No visitor address is printed or stored.
 
 Usage:
     python3 scripts/log_review.py access.log access.log.1.gz --ranges live
@@ -12,7 +12,7 @@ Exit codes: 0 completed, 2 not completed.
 """
 import argparse
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 import gzip
 import ipaddress
 import json
@@ -28,6 +28,10 @@ from seo_audit import deployment_url
 RANGES = "https://developers.google.com/static/crawling/ipranges/common-crawlers.json"
 LINE = re.compile(r'^(?:(?P<host>[^\s\[]+)\s+)??(?P<ip>[0-9a-fA-F.:]+),?\s.*?\[(?P<day>\d{2}/\w{3}/\d{4}):[^\]]*\]\s+"(?P<request>(?:[^"\\]|\\.)*)"\s+(?P<status>\d{3})\s+\S+(?P<rest>.*)$')
 ASSET = re.compile(r"\.(?:css|js|mjs|map|png|jpe?g|gif|webp|avif|svg|ico|woff2?|ttf|mp4|webm|pdf|zip|json|xml|txt)$", re.I)
+# What the servers call the same thing in JSON logs. The first name that is present counts.
+JSON_NAMES = dict(ip=("client_ip", "clientip", "remote_ip", "remote_addr", "ip"), host=("clientrequesthost", "http_host", "host"), address=("clientrequesturi", "request_uri", "uri", "request"),
+                  status=("edgeresponsestatus", "status", "status_code"), agent=("clientrequestuseragent", "user-agent", "http_user_agent", "user_agent"),
+                  time=("edgestarttimestamp", "ts", "time_iso8601", "time_local", "timestamp", "time"))
 MOST_ADDRESSES = 2_000_000
 
 
@@ -35,6 +39,38 @@ def lines_of(path):
     opener = gzip.open if path.suffix == ".gz" else open
     with opener(path, "rt", encoding="utf-8", errors="replace") as stream:
         yield from stream
+
+
+def json_request(line):
+    """The same tuple as in requests_in from one line of JSON, or None."""
+    try:
+        data, flat = json.loads(line), {}
+    except (ValueError, RecursionError):
+        return None
+    stack = [data]
+    while stack:
+        item = stack.pop()
+        for key, value in item.items() if isinstance(item, dict) else ():
+            if isinstance(value, dict):
+                stack.append(value)
+            elif value not in (None, "", []):
+                flat.setdefault(key.lower(), value[0] if isinstance(value, list) else value)
+    found = {name: next((flat[k] for k in keys if k in flat), None) for name, keys in JSON_NAMES.items()}
+    try:
+        time = found["time"]
+        if isinstance(time, (int, float)):
+            while time > 1e11:  # Milliseconds, microseconds or nanoseconds.
+                time /= 1000
+            day = datetime.fromtimestamp(time, timezone.utc).date().isoformat()
+        elif re.match(r"\d{4}-\d\d-\d\d", time):
+            day = time[:10]
+        else:
+            day = datetime.strptime(time[:11], "%d/%b/%Y").date().isoformat()
+        parts = str(found["address"]).split()  # Either the address alone or “GET /page HTTP/1.1”.
+        address = parts[1] if len(parts) > 1 else parts[0]
+        return str(ipaddress.ip_address(found["ip"])), day, str(found["host"] or "").split(":")[0], address, int(found["status"]), found["agent"] and str(found["agent"])
+    except (TypeError, ValueError, IndexError, OverflowError, OSError):
+        return None
 
 
 def requests_in(path):
@@ -46,6 +82,9 @@ def requests_in(path):
                 fields = [f.lower() for f in line.split()[1:]]
             continue
         if not line.strip():
+            continue
+        if line.startswith("{"):
+            yield json_request(line)
             continue
         if fields:
             values = line.rstrip("\n").split("\t") if "\t" in line else line.split()
@@ -122,6 +161,7 @@ def review(paths, ranges, host, site, base):
                 address = (parts.path or "/") + (f"?{parts.query}" if parts.query else "")
             days[day][code // 100] += 1
             status[code] += 1
+            address = re.sub(r"%[0-9a-f]{2}", lambda m: m[0].upper(), address, flags=re.I)  # %c3 and %C3 are the same letter.
             plain, _, query = address.partition("?")
             if plain == "/robots.txt":
                 robots[code] += 1
@@ -148,9 +188,9 @@ def review(paths, ranges, host, site, base):
             first = [p for p in plain.split("/") if p]
             folders["/" + (first[0] + "/" if len(first) > 1 or plain.endswith("/") and first else "")] += 1
     if not total:
-        raise ValueError(f"No readable log line. {unread} lines were in an unknown format. Expected: common, combined or W3C with #Fields.")
+        raise ValueError(f"No readable log line. {unread} lines were in an unknown format. Expected: common, combined, W3C with #Fields or JSON lines.")
     if no_agent == total:
-        raise ValueError("The log has no user agent. Switch the server to the combined format, then Googlebot can be told apart.")
+        raise ValueError("The log has no user agent. Switch the server to a format with it, such as combined, then Googlebot can be told apart.")
     pages, findings = real["pages"], []
 
     def note(code, text, action, examples=()):
@@ -244,7 +284,7 @@ def main():
     try:
         ranges, _ = networks(args.ranges) if args.ranges else (None, None)
         result = review(paths, ranges, args.host and args.host.lower(), args.site, args.base_url)
-    except (OSError, ValueError, KeyError, TypeError, EOFError) as error:
+    except (OSError, ValueError, EOFError) as error:
         print(f"Log review not completed: {error}", file=sys.stderr)
         return 2
     if args.json:

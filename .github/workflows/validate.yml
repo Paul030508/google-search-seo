@@ -33,6 +33,7 @@ jobs:
       - run: python tools/check_examples.py
       - run: python tools/package.py
       - run: python tools/check_docs.py
+      - run: python tools/fuzz.py
 
   windows:
     name: Windows PowerShell quick start
@@ -83,6 +84,17 @@ jobs:
           path: examples/makeover/after
           base-url: https://example.com/
           lock: examples/guard/seo.lock.json
+          facts: examples/makeover/facts.md
+          source: examples/makeover/before
+      - name: Facts without a source
+        id: invented
+        continue-on-error: true
+        uses: ./
+        with:
+          path: examples/makeover/after
+          base-url: https://example.com/
+          lock: examples/guard/seo.lock.json
+          source: examples/makeover/before
       - name: Build with three mistakes
         id: broken
         continue-on-error: true
@@ -101,10 +113,10 @@ jobs:
             NOINDEX_ADDED:/guides/*
             CANONICAL_AWAY:/services/
             PAGE_LOST:/compressor-rental/
-      - name: The careless build must have failed
+      - name: Both careless builds must have failed
         env:
-          OUTCOME: ${{ steps.broken.outcome }}
-        run: test "$OUTCOME" = failure
+          OUTCOME: ${{ steps.broken.outcome }} ${{ steps.invented.outcome }}
+        run: test "$OUTCOME" = "failure failure"
 
   browser:
     name: Browser inspector

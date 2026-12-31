@@ -241,9 +241,7 @@ def compare(before_path, after_path, limit=10, dimension=None):
                 gains=[row(k) for k in gains_ordered])
 
 
-if __name__ == "__main__":
-    if hasattr(signal, "SIGPIPE"):
-        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # End quietly in “| head”.
+def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8" if stream is sys.stdout else stream.encoding,
@@ -262,3 +260,9 @@ if __name__ == "__main__":
         cli.error("Use a UTF-8 CSV or a ZIP of UTF-8 tables. Check the file format and encoding.")
     except (OSError, ValueError, csv.Error, RuntimeError, zipfile.BadZipFile, EOFError, zlib.error, OverflowError) as exc:
         cli.error(str(exc))
+
+
+if __name__ == "__main__":
+    if hasattr(signal, "SIGPIPE"):
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)  # End quietly in “| head”.
+    main()

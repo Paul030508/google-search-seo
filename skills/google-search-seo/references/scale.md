@@ -57,7 +57,7 @@ python3 scripts/log_review.py access.log access.log.1.gz --ranges live
 python3 scripts/log_review.py logs/ --ranges common-crawlers.json --site dist --base-url https://example.com/
 ```
 
-- [log_review.py](../scripts/log_review.py) reads Apache, Nginx, IIS and CloudFront logs. `--ranges live` loads Google's [list of addresses](https://developers.google.com/static/crawling/ipranges/common-crawlers.json) and removes programs that only call themselves Googlebot. Offline use a saved copy.
+- [log_review.py](../scripts/log_review.py) reads Apache, Nginx, IIS, CloudFront, Caddy and Cloudflare logs, compressed or not. `--ranges live` loads Google's [list of addresses](https://developers.google.com/static/crawling/ipranges/common-crawlers.json) and removes programs that only call themselves Googlebot. Offline use a saved copy.
 - Logs contain personal data. Work on the owner's machine, never send them anywhere. The report shows no visitor address, but it shows requested addresses, which can contain tokens.
 - Work through the findings in this order: robots.txt errors, server errors, public pages never requested, then redirects and parameters.
 - If all of Googlebot is “fake”, the log probably shows the address of a CDN. Then log the client address or use the CDN's log.

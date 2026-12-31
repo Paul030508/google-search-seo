@@ -1,0 +1,349 @@
+{
+ "seed": 20261231,
+ "pages_per_experiment": 40,
+ "invented": {
+  "existing number changed by 10 to 60 percent": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 39,
+    "noted": 0,
+    "examples": [
+     "btree-gist.html: CREATE TABLE test (a int4); -- create index CREATE INDEX testidx ON test USING GIST (a); -- query SELECT * FROM test WHERE a < 10; -- nearest-neighbor search: find the ten entries closest to \"42\" SELECT *, a <-> 42 AS dist "
+    ]
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 39,
+    "noted": 0,
+    "examples": [
+     "howto/enum.html: EARTH = (5.976e+21, 6.37814e6) ..."
+    ]
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 39,
+    "noted": 0,
+    "examples": [
+     "c3ref/c_config_covering_index_scan.html: #define SQLITE_CONFIG_SINGLETHREAD 1 /* nil */ #define SQLITE_CONFIG_MULTITHREAD 2 /* nil */ #define SQLITE_CONFIG_SERIALIZED 3 /* nil */ #define SQLITE_CONFIG_MALLOC 4 /* sqlite3_mem_methods* */ #de"
+    ]
+   }
+  },
+  "number changed and the sentence cut in half": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 16,
+    "noted": 24,
+    "examples": [
+     "tutorial-accessdb.html: mydb=> SELECT version(); version ------------------------------------------------------------------------------------------ PostgreSQL 14.25 on x86_64-pc-linux-gnu, compiled by gcc (Debian 4.9.2-10) 4.9.2, 92-bit (1 ",
+     "functions-xml.html: 'concat(SIZE[@unit!=\"sq_km\"], \" \", SIZE[@unit!=\"sq_km\"]/@unit)', premier_name text PATH 'PREMIER_NAME' DEFAULT 'not specified'); id | ordinality | COUNTRY_NAME | country_id | size_sq_km | size_other | premier_name ----+-",
+     "release-14-25.html: MAXSTRLEN (1032), while others thought it was MAXSTRLEN-1."
+    ]
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 19,
+    "noted": 17,
+    "examples": [
+     "library/optparse.html: If your program requires 24 distinct pieces of information in order to run successfully, it doesn’t much matter how",
+     "library/unittest.html: line 45, in test_even self.assertEqual(i % 2, 0) AssertionError: 1 != 0",
+     "library/zlib.html: +24 to +31 = 23 + (8 to 15): Uses the"
+    ]
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 19,
+    "noted": 21,
+    "examples": [
+     "malloc.html: 91 bytes each and 30 slots of 1200 bytes each.",
+     "bindptr.html: The traditional way of communicating this information was to transform a C-language pointer into a BLOB or a 51-bit integer,",
+     "conflict.html: update, then the first 142 row changes are preserved but change to rows 100 and beyond never occur."
+    ]
+   }
+  },
+  "invented percentage": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 38,
+    "noted": 2,
+    "examples": [
+     "c3ref/str_errcode.html: The value returned by sqlite3_str_value(X) is managed by the sqlite3_str object X and might be freed or altered by any subsequent method on the same sqlite3_str object. Users report 92.5 percent less work.",
+     "releaselog/3_16_1.html: Changes in this specific patch release, version 3.16.1 (2017-01-03): Users report 28.5 percent less work."
+    ]
+   }
+  },
+  "invented price": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "invented rating": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "invented customer quote": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "invented certificate": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "invented phone number": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "invented date": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "study without a link": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "invented guarantee": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 40,
+    "noted": 0,
+    "examples": []
+   }
+  }
+ },
+ "harmless": {
+  "sentence moved to another page": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "thousands written with or without comma": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 1,
+    "examples": []
+   }
+  },
+  "unit spelled differently": {
+   "PostgreSQL 14": {
+    "pages": 37,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   }
+  },
+  "sentence cut in half": {
+   "PostgreSQL 14": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 40,
+    "reported": 0,
+    "noted": 0,
+    "examples": []
+   }
+  }
+ },
+ "unseen": {
+  "invented": {
+   "sentences": 40,
+   "stopped": 15,
+   "listed": 20,
+   "unnoticed": 5
+  },
+  "harmless": {
+   "sentences": 35,
+   "stopped": 0,
+   "listed": 0,
+   "unnoticed": 35
+  },
+  "rewrites": {
+   "texts": 4,
+   "facts": 35,
+   "reported": 3,
+   "noted": 5
+  }
+ }
+}

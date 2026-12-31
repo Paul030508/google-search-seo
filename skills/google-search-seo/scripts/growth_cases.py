@@ -56,6 +56,12 @@ def review_cases():
         text = PUMP.replace("£90", shown).replace("</head>", offer % price)
         yield f"markup price shown as {shown}", healthy(pump__index=text), {}, {"PRICE_NOT_VISIBLE"}
     yield "markup with another price", healthy(pump__index=PUMP.replace("</head>", offer % "79.00")), {"PRICE_NOT_VISIBLE": "pump/"}, None
+    for card, page_price, codes in (("from £90", "£90", set()), ("from £80", "£90", {"PRICE_TEASER"}), ("from £90.00", "£90", set()), ("save £20 on repairs", "£90", set()), ("from €80", "£90", set()), ("from £80", "a fair price", set())):
+        teaser = HOME.replace("</main>", f'<div class="card"><a href="/pump/"><h3>Pump repair</h3><p>{card}</p></a></div></main>')
+        yield f"card says {card}, page says {page_price}", healthy(index=teaser, pump__index=PUMP.replace("£90", page_price)), {c: "" for c in codes}, {"PRICE_TEASER"} - codes
+    for shown, href, wrong in (("0113 496 0000", "tel:+441134960000", False), ("Call +44 (0)113 496 0000 today", "tel:00441134960000", False), ("0113 496 0000", "tel:+44-113-496-0099", True), ("0711 1234-0", "tel:+497111234", False), ("+49 711 123400 or +49 711 123401", "tel:+49711123401", False),
+                                ("Call us", "tel:+441134960099", False), ("info@example.com", "MAILTO:Info@example.com?subject=Pump", False), ("info@example.com", "mailto:info@example.org", True), ("Write to us", "mailto:info@example.org", False)):
+        yield f"link shows {shown} and opens {href}", healthy(pump__index=PUMP.replace("</main>", f'<p>Contact: <a href="{href}">{shown}</a></p></main>')), {"CONTACT_LINK": "pump/"} if wrong else {}, None if wrong else {"CONTACT_LINK"}
     nested = PUMP.replace("<h1>Pump repair</h1>", "<h1>\n  <strong>Pump <em>repair</em></strong>\n</h1>")
     yield "heading text in nested elements", healthy(pump__index=nested), {}, {"NO_H1", "TITLE_H1_APART"}
     vague = '<p>The pump works in winter and summer, <a href="/pump/">plus</a> or <a href="/pump/#continue">continue</a> with the valve.</p></main>'
@@ -347,6 +353,9 @@ def run_cases(errors, tally):
         result = json.loads(done.stdout)["comparison"] if done.returncode == 0 else {}
         check("site_review.py", "comparison", result.get("resolved", {}).get("GENERIC_TITLE") == 1 and result["page_removed"].get("NO_LINK_PATH") == 1
               and not result["new"], done.stderr or result)
+        (tmp / "other.json").write_text('{"plan": 3}')
+        done = run("site_review.py", new, "--base-url", BASE, "--compare", tmp / "other.json")
+        check("site_review.py", "comparison with a file that is no review", done.returncode == 2 and "no review saved with --save" in done.stderr, done.stderr)
         done = run("site_review.py", new, "--base-url", "https://example.org/", "--compare", tmp / "old.json")
         check("site_review.py", "comparison with another site is refused", done.returncode == 2, done.stdout)
         (tmp / "pages.csv").write_text(table([(BASE + "pump/", 5, 900, "1%", "9"), (BASE, 1, 10, "1%", "9")], "Top pages,Clicks,Impressions,CTR,Position"), encoding="utf-8")

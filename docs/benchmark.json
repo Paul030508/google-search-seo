@@ -9,7 +9,7 @@
    "pages_before": 1134,
    "pages_after": 1159,
    "blocking": [],
-   "warnings": 0
+   "warnings": 21
   },
   {
    "site": "Python 3.12",
@@ -66,6 +66,90 @@
   }
  ],
  "defects": {
+  "titles numbered instead of named": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "titles assigned to the wrong pages": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "price a hundred times too high": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "price zero": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "structured data keeps the old price": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "image files missing from the build": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
   "noindex left in the layout": {
    "PostgreSQL 14": {
     "pages": 25,
@@ -264,10 +348,10 @@
     "found": 25
    }
   },
-  "title replaced by a meaningless but unique one": {
+  "title replaced by a meaningless word": {
    "PostgreSQL 14": {
     "pages": 25,
-    "found": 0
+    "found": 24
    },
    "Python 3.12": {
     "pages": 25,
@@ -275,11 +359,59 @@
    },
    "SQLite": {
     "pages": 25,
-    "found": 3
+    "found": 25
+   }
+  },
+  "every digit in the text changed": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 20
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
+   }
+  },
+  "all images removed": {
+   "PostgreSQL 14": {
+    "pages": 25,
+    "found": 25
+   },
+   "Python 3.12": {
+    "pages": 25,
+    "found": 25
+   },
+   "SQLite": {
+    "pages": 25,
+    "found": 25
    }
   }
  },
  "harmless": {
+  "prices raised by four percent": {
+   "PostgreSQL 14": {
+    "pages": 1159,
+    "blocked": 0,
+    "noted": 25,
+    "examples": []
+   },
+   "Python 3.12": {
+    "pages": 517,
+    "blocked": 0,
+    "noted": 25,
+    "examples": []
+   },
+   "SQLite": {
+    "pages": 848,
+    "blocked": 0,
+    "noted": 25,
+    "examples": []
+   }
+  },
   "links written without .html": {
    "PostgreSQL 14": {
     "pages": 1159,
@@ -445,43 +577,15 @@
   "every fourth paragraph removed": {
    "PostgreSQL 14": {
     "pages": 25,
-    "found": 24
+    "found": 23
    },
    "Python 3.12": {
     "pages": 25,
-    "found": 21
+    "found": 22
    },
    "SQLite": {
     "pages": 25,
-    "found": 20
-   }
-  },
-  "every digit in the text changed": {
-   "PostgreSQL 14": {
-    "pages": 25,
-    "found": 0
-   },
-   "Python 3.12": {
-    "pages": 25,
-    "found": 0
-   },
-   "SQLite": {
-    "pages": 25,
-    "found": 7
-   }
-  },
-  "all images removed": {
-   "PostgreSQL 14": {
-    "pages": 25,
-    "found": 0
-   },
-   "Python 3.12": {
-    "pages": 25,
-    "found": 0
-   },
-   "SQLite": {
-    "pages": 25,
-    "found": 0
+    "found": 22
    }
   }
  }

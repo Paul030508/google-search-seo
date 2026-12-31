@@ -90,7 +90,7 @@ Good pages need facts only the owner has. Collect every gap from all pages first
 - Who answers for the content, with what training or experience?
 - What would an expert tell a friend that no competitor writes on their site?
 
-Until the answers arrive, deliver the pages with marked gaps such as `[confirm price]`. Never fill a gap with a plausible guess.
+Write each answer with its origin and date into the [facts file](proof.md). Until the answers arrive, deliver the pages with marked gaps such as `[confirm price]`. Never fill a gap with a plausible guess.
 
 ## 6. Make the changes
 
@@ -106,8 +106,10 @@ An audit alone changes nothing. When the user asked for improvement and gave acc
 
 ```sh
 python3 scripts/site_review.py /path/to/changed-build --base-url https://example.com/ --compare before.json
+python3 scripts/claim_check.py /path/to/changed-build --source /path/to/original --facts facts.md --proof proof.html
 ```
 
+- **Every fact has a source** or it goes. `claim_check.py` compares prices, numbers, names, reviews, certificates and promises with the original pages and the owner's answers. Settle each line as described in [nothing invented](proof.md) and give the owner `proof.html`.
 - `resolved` is work done. `page removed` counts findings that vanished only because a page is gone, so check its redirect. `new` must be empty or explained.
 - Read the money pages once more as a stranger. A page can pass every check and still say nothing.
 - On the day of release call `log_release` with the changed addresses, or note date and addresses. If the sitemap changed, offer to submit it. After six to eight weeks `measure_effect` says whether the changed pages gained more than the others ([measurement](measurement.md)). Without the connection compare equal periods for both groups. Google itself advises waiting a few weeks ([G033 L41–43](sources/G033-seo-starter-guide-the-basics.md)).
@@ -120,5 +122,5 @@ python3 scripts/site_review.py /path/to/changed-build --base-url https://example
 2. **The three changes that matter most**, each finished and ready to use, with the page, the reason and the retest.
 3. **The full plan** in stage order, short.
 4. **Before and after** from `--compare`, if changes were made.
-5. **The fact list** for the owner.
+5. **The facts.** What the owner still has to confirm, and `proof.html` with the source of everything else.
 6. **What stays open**, such as index status, field speed and competitors, and the one observation that would settle most of it.

@@ -20,12 +20,14 @@ import re
 import signal
 import sys
 from urllib.parse import unquote, urljoin, urlsplit
+import zlib
 
+from claim_check import CLOCK, DATE, annotation, markup_claims, money, table_cell, visible_prices
 from seo_audit import blocked_by, deployment_url, web_rules
 from site_crawl import sitemap_urls
 from site_review import load_site, terms, words
 
-FORMAT = 2  # Format 1 had no addresses in hreflang and no fields in schema. It can still be compared.
+FORMAT = 3  # 1 had no addresses in hreflang and no fields in schema, 2 no prices, images and text marks. Both can still be compared.
 MOST_PAGES = 50_000
 # Types behind Google's rich results (references/features.md). Losing a nested helper type is no event.
 RICH = set("""Article BlogPosting NewsArticle BreadcrumbList Product ProductGroup Offer AggregateOffer AggregateRating Review Event JobPosting
@@ -51,10 +53,20 @@ CHECKS = {
     "HREFLANG_AWAY": (True, "A language link now names a missing page or another host.", "Point the hreflang entry at the page that exists."),
     "BROKEN_TEXT": (True, "Title, heading or description shows a broken variable.", "Repair the template. The value it prints is missing."),
     "SCHEMA_LOST": (True, "Structured data for a rich result is gone.", "Restore the markup, or save a new lock if you removed it on purpose."),
+    "PRICE_BROKEN": (True, "A price became zero or changed by a factor of 100 or 1000.", "Check cents and euros, thousands separators and the price field."),
+    "PRICE_CONFLICT": (True, "Structured data states another price than the page shows.", "Fill both from the same field. Google only allows markup for what visitors can see."),
+    "IMAGE_BROKEN": (True, "Image files this page used are no longer in the build.", "Check the asset folder and the image paths."),
+    "TEMPLATE_GAP": (True, "Most pages of this section lost all prices or all images at once.", "Check the template and the data source. They may now load only after scripts run."),
+    "TITLES_MIXED": (True, "Pages now carry the titles of other pages.", "Check the list or query that assigns titles to pages."),
     "CONTENT_SHRUNK": (False, "More than half of the words are gone.", "Confirm that the text was shortened on purpose."),
     "TEXT_BLOCK_LOST": (False, "Many pages lost a part of their text at the same time.", "Check the template or component that filled this part."),
     "TITLE_OFF_TOPIC": (False, "The title no longer shares a word with the unchanged heading.", "Read the title without the page. It should still name the topic."),
     "SCHEMA_FIELD_LOST": (False, "Fields are missing or empty in structured data.", "Compare with the fields Google requires for this type."),
+    "NUMBERS_CHANGED": (False, "The words are the same, but numbers in the text changed.", "Compare them with the source. Nobody reads a changed number twice."),
+    "PRICE_LOST": (False, "The page showed prices and shows none now.", "Confirm that this was decided."),
+    "IMAGES_LOST": (False, "The page has no images in its content any more.", "Confirm that they were removed on purpose."),
+    "HEADINGS_COLLAPSED": (False, "Pages that had their own main heading now share one.", "Check the template. It probably lost the page name."),
+    "DESCRIPTIONS_COLLAPSED": (False, "Pages that had their own description now share one.", "Check the template, or leave the description out."),
     "NOINDEX_REMOVED": (False, "The page was excluded and is now open to Google.", "Confirm that the public may find it."),
     "ROBOTS_OPENED": (False, "robots.txt no longer keeps Googlebot out of this page.", "Confirm that it may be crawled."),
     "CANONICAL_LOST": (False, "The page no longer names its own canonical.", "Restore it, so that copies with parameters stay assigned to this page."),
@@ -79,9 +91,21 @@ def relative(url, base):
 
 def wildcard(pattern):
     """Path pattern of _redirects, _headers and vercel.json as a regular expression."""
-    source = re.escape(pattern).replace(r"\*", "(?P<splat>.*)", 1).replace(r"\*", ".*")
-    source = re.sub(r"\\?:(\w+)(?:\(\?P<splat>\.\*\)|\.\*)", r"(?P<\1>.*)", source)  # :path*
-    return re.compile(re.sub(r"(?<!\?P<)(?<!\()\\?:(\w+)", r"(?P<\1>[^/]+)", source) + "$")
+    source, names = "", set()
+
+    def group(name, inside):
+        if name in names:
+            return inside
+        names.add(name)
+        return f"(?P<{name}>{inside})"
+    for part in re.split(r"(:[A-Za-z_][A-Za-z0-9_]*\*?|\*)", pattern):
+        if part == "*":
+            source += group("splat", ".*")
+        elif re.fullmatch(r":[A-Za-z_][A-Za-z0-9_]*\*?", part):
+            source += group(part.strip(":*"), ".*" if part.endswith("*") else "[^/]+")
+        else:
+            source += re.escape(part)
+    return re.compile(source + "$")
 
 
 class Redirects:
@@ -92,15 +116,25 @@ class Redirects:
 
     def add(self, source, target):
         source = re.sub(r"^https?://[^/]+", "", source) or "/"
-        if "*" in source or re.search(r"/:\w", source):
+        if "*" in source or re.search(r"/:[A-Za-z_]", source):
             self.patterns.append((wildcard(source), target))
         else:
             self.exact.setdefault(source.rstrip("/") or "/", target)
 
     def read(self, path):
-        text = path.read_text(encoding="utf-8-sig")
+        try:
+            text = path.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError:
+            raise ValueError(f"{path} is not a UTF-8 text file.") from None
         if path.suffix == ".json":
-            for rule in json.loads(text).get("redirects", []):
+            try:
+                rules = json.loads(text)
+                rules = rules.get("redirects", []) if isinstance(rules, dict) else None
+            except (ValueError, RecursionError) as error:
+                raise ValueError(f"{path} is no valid JSON: {error}") from None
+            if not isinstance(rules, list) or not all(isinstance(r, dict) and isinstance(r.get("source"), str) and isinstance(r.get("destination"), str) for r in rules):
+                raise ValueError(f"{path}: each entry in redirects needs a source and a destination.")
+            for rule in rules:
                 if not rule.get("has") and not rule.get("missing"):  # Conditional rules do not hold for everyone.
                     self.add(rule["source"], rule["destination"])
         elif path.suffix == ".toml":
@@ -170,6 +204,43 @@ def rich_fields(blocks):
     return {kind: sorted(fields) for kind, fields in sorted(found.items())}
 
 
+def markup_prices(blocks):
+    found = {money(family, max(values)): True for kind, family, values, *_ in markup_claims(blocks) if kind == "PRICE"}
+    return list(found)[:40]
+
+
+def marks(texts):
+    """(mark of the words, mark of the numbers). Dates and times are left out, because a build may print its own."""
+    text = "\n".join(re.sub(r"\d\d?:\d\d(?::\d\d)?\s?Z?", "@", CLOCK.sub("@", DATE.sub("@", t))) if re.search(r"\d", t) else t for t in texts)
+    # An impossible date such as 2026-77-77 is no date any more, and must still count as a changed number in the same words.
+    plain = re.sub(r"\s+", " ", re.sub(r"\d+", "#", re.sub(r"\d+(?:[-./:]\d+)+Z?", "@", text)))
+    return f"{zlib.crc32(plain.encode('utf-8', 'replace')):08x}", f"{zlib.crc32(' '.join(re.findall(chr(92) + 'd+', text)).encode()):08x}"
+
+
+def image_state(parser, url, base, root):
+    """{images: in the content, images_found: of these stored in the build, images_missing: named but not stored}"""
+    state = Counter(images=0, images_found=0, images_missing=0)
+    prefix = urlsplit(base).path
+    for image in parser.images:
+        if image["region"] == "chrome":
+            continue
+        state["images"] += 1
+        source = image["data_src"].split(",")[0].split()[0] if image["data_src"].strip() else image["src"].strip()
+        if not source or source.startswith("data:"):
+            continue
+        parts = urlsplit(urljoin(urljoin(url, parser.base or ""), source))
+        if root and parts.netloc == urlsplit(base).netloc and parts.path.startswith(prefix) and not parts.query and re.search(r"\.\w{2,5}$", parts.path):
+            state["images_found" if (root / unquote(parts.path[len(prefix):])).is_file() else "images_missing"] += 1
+    return dict(state)
+
+
+def named_in(title, text):
+    """Does the title share a word with this text? Compounds count, so “Create role” fits /createrole."""
+    wanted = [t for t in terms(title) if not t.isdigit()]
+    squeezed, there = re.sub(r"[\W_]", "", text.casefold()), set(terms(text))
+    return any(t in there or len(t) >= 4 and t in squeezed for t in wanted)
+
+
 def listed_pages(root, base, robots_text):
     """Addresses in the sitemaps that are part of the copy."""
     names, seen, found = {"sitemap.xml", "sitemap_index.xml", "sitemap-index.xml"}, set(), set()
@@ -235,6 +306,15 @@ def snapshot(target, base):
             hreflang={code: relative(resolve(url, parser.base, href)[1] or resolve(url, parser.base, href)[0], base) for code, href in sorted(parser.hreflang) if href},
             schema=rich_fields(parser.jsonld),
             linked_from=len(links[url]), clicks=depth.get(url), sitemap=path in listed)
+        texts = [b["text"] for b in parser.blocks if b["region"] == region]
+        record["text"], record["numbers"] = marks(texts)
+        if parser.description:
+            record["description"] = f"{zlib.crc32(parser.description.encode('utf-8', 'replace')):08x}"
+        record["title_fits"] = bool(page["title"]) and named_in(page["title"], " ".join([page["h1"], re.sub(r"[-_/.]", " ", unquote(path)), *texts]))
+        record.update({k: v for k, v in image_state(parser, url, base, root if facts["kind"] == "build" else None).items() if v})
+        for name, prices in (("prices", visible_prices(b["text"] for b in parser.blocks if b["region"] == region and b["tag"] != "pre")), ("markup_prices", markup_prices(parser.jsonld))):
+            if prices:
+                record[name] = prices
         broken = {name: hit[0] for name, text in (("title", page["title"]), ("heading", page["h1"]), ("description", parser.description))
                   for hit in [BROKEN.search(text)] if hit}
         if broken:
@@ -245,10 +325,47 @@ def snapshot(target, base):
     return dict(format=FORMAT, base_url=base, source=facts["kind"], has_sitemap=has_sitemap, pages=result), (pages, resolve, facts)
 
 
+PRICE = re.compile(r"[A-Z]* ?\d+(?:\.\d+)?")
+
+
+def fits(value, *kinds):
+    return any(value is None if kind is None else isinstance(value, kind) and not (kind is int and isinstance(value, bool)) for kind in kinds)
+
+
+def sound(page):
+    """Can this record have been written by snapshot()?"""
+    return (isinstance(page, dict) and {"canonical", "clicks", "description"} <= set(page) and ("text" in page) == ("numbers" in page) and all(isinstance(page.get(k), bool) for k in ("index", "crawl", "sitemap")) and all(isinstance(page.get(k), str) for k in ("title", "h1"))
+            and fits(page.get("canonical"), str, None) and fits(page.get("clicks"), int, None) and fits(page.get("words"), int) and fits(page.get("linked_from"), int) and fits(page.get("description"), str, bool)
+            and all(isinstance(page.get(k), (dict, list)) and all(isinstance(name, str) for name in page[k]) for k in ("hreflang", "schema"))
+            and (isinstance(page["hreflang"], list) or all(fits(v, str, None) for v in page["hreflang"].values()))
+            and (isinstance(page["schema"], list) or all(isinstance(v, list) and all(isinstance(f, str) for f in v) for v in page["schema"].values()))
+            and all(isinstance(page.get(k, ""), str) for k in ("text", "numbers", "redirect")) and all(fits(page.get(k, 0), int) for k in ("images", "images_found", "images_missing"))
+            and all(isinstance(page.get(k, []), list) and all(isinstance(p, str) and PRICE.fullmatch(p) for p in page.get(k, [])) for k in ("prices", "markup_prices"))
+            and isinstance(page.get("broken", {}), dict) and all(isinstance(v, str) for v in page.get("broken", {}).values()))
+
+
 def read_lock(path):
-    lock = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(lock, dict) or lock.get("format") not in {1, FORMAT} or not isinstance(lock.get("pages"), dict):
+    """The saved state. A damaged file, such as one with merge conflict marks, is refused with the place of the damage."""
+    text = path.read_bytes().decode("utf-8", "replace")
+    conflict = re.search(r"(?m)^(?:<{7}|={7}|>{7})", text)
+    if conflict:
+        raise ValueError(f"{path} holds an unsolved merge conflict in line {text.count(chr(10), 0, conflict.start()) + 1}. Build the merged site and save the lock again.")
+    try:
+        lock = json.loads(text)
+    except (ValueError, RecursionError) as error:
+        raise ValueError(f"{path} is damaged: {error}. Restore it, or save a new one with --save.") from None
+    if not isinstance(lock, dict) or lock.get("format") not in (1, 2, FORMAT) or not isinstance(lock.get("pages"), dict) or not isinstance(lock.get("base_url"), str):
         raise ValueError(f"{path} is not a lock file of this version. Save a new one with --save.")
+    try:
+        urlsplit(lock["base_url"])
+        damaged = next((name for name, page in lock["pages"].items() if not sound(page) or urlsplit(name) is None), None)
+        for page in lock["pages"].values():
+            for address in (page.get("canonical"), page.get("redirect"), *(page["hreflang"].values() if isinstance(page.get("hreflang"), dict) else ())) if damaged is None else ():
+                urlsplit(address or "")
+    except ValueError as error:
+        raise ValueError(f"{path} holds an address that cannot be read: {error}") from None
+    if damaged is not None:
+        raise ValueError(f"{path}: the record of {damaged} is damaged. Restore the file, or save a new one with --save.")
     return lock
 
 
@@ -258,6 +375,35 @@ def write_lock(path, lock):
     lines = [f"  {json.dumps(url, ensure_ascii=False)}: {json.dumps(page, ensure_ascii=False)}" for url, page in sorted(lock["pages"].items())]
     text = json.dumps(head, ensure_ascii=False)[:-1] + ', "pages": {\n' + ",\n".join(lines) + "\n}}\n"
     path.write_bytes(text.encode("utf-8"))
+
+
+def split_price(text):
+    currency, _, value = text.rpartition(" ")
+    return currency, float(value)
+
+
+def broken_price(was, now):
+    """(before, after) if a price became zero or slipped by the factor between cents and euros."""
+    gone, fresh = [p for p in was if p not in now], [p for p in now if p not in was]
+    for new in fresh:
+        currency, value = split_price(new)
+        for old in gone:
+            unit, earlier = split_price(old)
+            if unit == currency and earlier and (value == 0 and len(was) == len(now) or any(abs(value - earlier * f) < 0.006 for f in (100, 1000)) or any(abs(earlier - value * f) < 0.006 for f in (100, 1000) if value)):
+                return old, new
+    return None
+
+
+def priced_apart(page):
+    """(price in the markup, prices on the page) if none of the markup prices can be read on the page."""
+    stated, shown = page.get("markup_prices"), page.get("prices")
+    if not stated or not shown:
+        return None
+    for price in stated:
+        currency, value = split_price(price)
+        if any(split_price(s)[1] == value and (not currency or split_price(s)[0] == currency) for s in shown):
+            return None
+    return stated[0], shown
 
 
 def compare(old, new, redirects, moved=lambda path: None):
@@ -307,7 +453,7 @@ def compare(old, new, redirects, moved=lambda path: None):
         parts = urlsplit(value or "")
         return "self" if parts.netloc in own and parts.path == path.split("?")[0] else value
 
-    trimmed, renamed = [], set()
+    trimmed, emptied, had, renamed = [], defaultdict(list), Counter(), set()
     for path, was in before.items():
         now, twin = after.get(path), None
         if not public(was):
@@ -363,6 +509,22 @@ def compare(old, new, redirects, moved=lambda path: None):
             if was.get("broken", {}).get(name) != value:
                 note("BROKEN_TEXT", path, f"{name} shows “{value}”")
                 break
+        slip = broken_price(was.get("prices", []), now.get("prices", []))
+        if slip:
+            note("PRICE_BROKEN", path, f"{slip[0]} → {slip[1]}")
+        apart = priced_apart(now)
+        if apart and not priced_apart(was) and was.get("markup_prices") and was.get("prices"):
+            note("PRICE_CONFLICT", path, f"markup {apart[0]}, page {', '.join(apart[1][:3])}")
+        if now.get("images_missing", 0) > was.get("images_missing", 0) and now.get("images_found", 0) < was.get("images_found", 0):
+            note("IMAGE_BROKEN", path, f"{now['images_missing']} missing")
+        for name in ("prices", "images"):
+            if was.get(name) and "text" in now:
+                had[name, section(path)] += 1
+                if not now.get(name):
+                    emptied[name, section(path)].append(path)
+        if was.get("text") and was["text"] == now.get("text") and was["numbers"] != now["numbers"] and not slip:
+            swapped = [p for p in was.get("prices", []) if p not in now.get("prices", [])], [p for p in now.get("prices", []) if p not in was.get("prices", [])]
+            note("NUMBERS_CHANGED", path, f"{', '.join(swapped[0][:3])} → {', '.join(swapped[1][:3])}" if all(swapped) else "")
         gone = sorted(set(was["hreflang"]) - set(now["hreflang"]))
         if gone:
             note("HREFLANG_LOST", path, "missing: " + ", ".join(gone[:6]) + (f" and {len(gone) - 6} more" if len(gone) > 6 else ""))
@@ -375,10 +537,10 @@ def compare(old, new, redirects, moved=lambda path: None):
                 note("SCHEMA_FIELD_LOST", path, "missing: " + ", ".join(gone[:6]))
         if was["words"] >= 50 and was["words"] / 2 <= now["words"] <= 0.88 * was["words"]:
             trimmed.append((path, f"{was['words']} words before, {now['words']} now"))
-        if was["title"] != now["title"] and was["h1"] == now["h1"]:
-            heading = set(terms(now["h1"]))
-            if heading & set(terms(was["title"])) and not heading & set(terms(now["title"])) and now["title"]:
-                note("TITLE_OFF_TOPIC", path, f"“{now['title'][:50]}” above “{now['h1'][:50]}”")
+        if now["title"] and was["title"] != now["title"] and was["h1"] == now["h1"]:
+            identity = now["h1"] + " " + re.sub(r"[-_/.]", " ", unquote(urlsplit(path).path))
+            if named_in(was["title"], identity) and not named_in(now["title"], identity) or was.get("title_fits") and now.get("title_fits") is False:
+                note("TITLE_OFF_TOPIC", path, f"“{now['title'][:50]}” above “{now['h1'][:50]}”" if now["h1"] else f"“{now['title'][:50]}”, was “{was['title'][:50]}”")
         if was["linked_from"] and not now["linked_from"]:
             note("LINKS_LOST", path, f"{was['linked_from']} pages linked here before")
         elif was["linked_from"] >= 10 and now["linked_from"] < was["linked_from"] / 2:
@@ -390,22 +552,48 @@ def compare(old, new, redirects, moved=lambda path: None):
     if len(trimmed) >= 5:  # One shorter page is an edit. Five at once are a template.
         for path, detail in trimmed:
             note("TEXT_BLOCK_LOST", path, detail)
-    titles = defaultdict(list)
-    for path, now in after.items():
-        if path in before and public(before[path]) and now["title"]:
-            titles[now["title"]].append(path)
-    for title, paths in titles.items():
-        earlier = Counter(before[p]["title"] for p in paths)
-        if len(paths) >= 3 and len(earlier) >= max(3, 0.8 * len(paths)):
+    for (name, place), paths in emptied.items():
+        if len(paths) >= 5 and len(paths) >= 0.8 * had[name, place]:
             for path in paths:
-                note("TITLES_COLLAPSED", path, f"“{before[path]['title'][:50]}” became “{title[:50]}”")
+                note("TEMPLATE_GAP", path, f"no {name} any more")
+        else:
+            for path in paths:
+                note("PRICE_LOST" if name == "prices" else "IMAGES_LOST", path)
+    kept = [path for path in after if path in before and public(before[path])]
+    for field, code in (("title", "TITLES_COLLAPSED"), ("h1", "HEADINGS_COLLAPSED"), ("description", "DESCRIPTIONS_COLLAPSED")):
+        def bare(text):
+            """Entry 1 and Entry 2 are the same title. A description is stored as a mark, so its digits mean nothing."""
+            return re.sub(r"\d+", "#", text) if field != "description" else text
+        shared = defaultdict(list)
+        for path in kept:
+            was, now = before[path][field], after[path][field]
+            if isinstance(was, str) and isinstance(now, str) and now and bare(was) != bare(now):
+                shared[bare(now)].append(path)
+        for paths in shared.values():
+            earlier = {before[p][field] for p in paths}
+            # A series such as “Release 14.1, Release 14.2” may get another name as a whole.
+            if len(paths) >= 3 and len(earlier) >= max(3, 0.8 * len(paths)) and len({bare(e) for e in earlier}) >= 3:
+                for path in paths:
+                    note(code, path, "" if field == "description" else f"“{before[path][field][:50]}” became “{after[path][field][:50]}”")
+    owner = defaultdict(list)
+    for path in kept:
+        owner[before[path]["title"]].append(path)
+    mixed = [(path, owner[after[path]["title"]][0]) for path in kept if after[path]["title"] and after[path]["title"] != before[path]["title"] and after[path]["h1"] == before[path]["h1"]
+             and len(owner.get(after[path]["title"], ())) == 1 and after[owner[after[path]["title"]][0]]["title"] != after[path]["title"]]
+    if len(mixed) >= 3:  # Two pages may trade titles on purpose.
+        settled = {path for path, _ in mixed}
+        # Titles that several pages shared before prove nothing alone, but belong to the same accident.
+        mixed += [(path, next(p for p in owner[after[path]["title"]] if p != path)) for path in kept if path not in settled and after[path]["title"] != before[path]["title"]
+                  and after[path]["h1"] == before[path]["h1"] and set(owner.get(after[path]["title"], ())) - {path}]
+        for path, other in mixed:
+            note("TITLES_MIXED", path, f"“{after[path]['title'][:50]}” belonged to {other}")
     for path, now in after.items():
         unclear = {name: value for name, value in now.get("broken", {}).items() if not value.isalpha()}
         if path not in before and public(now) and unclear:
             note("BROKEN_TEXT", path, "{} shows “{}”".format(*next(iter(unclear.items()))))
         if path not in before and path not in renamed and public(now) and not now["linked_from"] and now["clicks"] != 0:
             note("NEW_PAGE_UNLINKED", path)
-    explained = {path for code, path, _ in found if code in {"TITLES_COLLAPSED", "BROKEN_TEXT"}}
+    explained = {path for code, path, _ in found if code in {"TITLES_COLLAPSED", "TITLES_MIXED", "BROKEN_TEXT"}}
     return [f for f in found if f[0] != "TITLE_OFF_TOPIC" or f[1] not in explained]
 
 
@@ -439,13 +627,14 @@ def report(found, old, new, rules):
     same = set(old["pages"]) & set(new["pages"])
     return dict(base_url=new["base_url"], pages_before=len(old["pages"]), pages_now=len(new["pages"]),
                 new_pages=len(set(new["pages"]) - same), titles_changed=sum(old["pages"][p]["title"] != new["pages"][p]["title"] for p in same),
+                prices_changed=sum(old["pages"][p].get("prices", []) != new["pages"][p].get("prices", []) for p in same) if old["format"] == new["format"] else 0,
                 accepted=len(found) - len(kept), blocking=sum(i["pages"] for i in items if i["blocking"]), changes=items)
 
 
 def headline(result):
     count = len({p for i in result["changes"] if i["blocking"] for p in i["where"]})
     state = f"BLOCKED: {count} page{'s' if count != 1 else ''} at risk" if count else "OK: no blocking change"
-    extra = [f"{result['new_pages']} added", f"titles changed: {result['titles_changed']}"] + ([f"accepted: {result['accepted']}"] if result["accepted"] else [])
+    extra = [f"{result['new_pages']} added", f"titles changed: {result['titles_changed']}"] + ([f"prices changed: {result['prices_changed']}"] if result["prices_changed"] else []) + ([f"accepted: {result['accepted']}"] if result["accepted"] else [])
     return f"{state}. Pages: {result['pages_before']} before, {result['pages_now']} now, {', '.join(extra)}."
 
 
@@ -473,17 +662,12 @@ def show(result, lock):
 
 def for_github(result):
     """Annotations for the checks page and a table for the job summary."""
-    def clean(text, more=""):
-        for char, code in (("%", "%25"), ("\r", "%0D"), ("\n", "%0A"), *((c, f"%{ord(c):02X}") for c in more)):
-            text = text.replace(char, code)
-        return text
     for item in result["changes"][:10]:  # GitHub shows ten of each kind per step.
         text = f"{scope_of(item)}. {item['means']} {item['action']}\n" + "\n".join(f"{e['page']} {e['detail']}" for e in item["examples"])
-        print(f"::{'error' if item['blocking'] else 'warning'} title={clean('SEO guard ' + item['code'], ':,')}::{clean(text)}")
+        print(f"::{'error' if item['blocking'] else 'warning'} title={annotation('SEO guard ' + item['code'], ':,')}::{annotation(text)}")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
-        def cell(text):
-            return re.sub(r"([\\`*_\[\]<>|])", r"\\\1", text).replace("\n", " ")
+        cell = table_cell
         lines = ["### SEO guard", "", cell(headline(result)), ""]
         if result["changes"]:
             lines += ["| | Change | Pages | Example | What to do |", "| --- | --- | --- | --- | --- |"]
@@ -545,7 +729,7 @@ def main():
             if empty > len(now["pages"]) / 2:
                 print(f"Warning: {empty} pages deliver hardly any text without JavaScript. Lost text on them cannot be noticed.", file=sys.stderr)
         return code
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, ValueError) as error:
         print(f"Guard not completed: {error}", file=sys.stderr)
         return 2
 

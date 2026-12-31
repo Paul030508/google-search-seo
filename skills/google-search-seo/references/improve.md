@@ -44,6 +44,6 @@ With Search Console data, choose pages by the pattern. [gsc_opportunities.py](..
 
 ## 4. Deliver and check
 
-Read the page against the final test in the [blueprints](blueprints.md). Give finished text or a code change, not advice about text. Add a short list of the facts to confirm and the assumptions made. When editing files, keep the project's style and change only the agreed pages.
+Read the page against the final test in the [blueprints](blueprints.md). Give finished text or a code change, not advice about text. Check the text with [claim_check.py](proof.md) against the old page and add a short list of the facts to confirm and the assumptions made. When editing files, keep the project's style and change only the agreed pages.
 
 After release, note date and change. Compare the same queries and equal periods after recrawling, typically after a few weeks, and keep an unchanged page as a control ([measurement](measurement.md)). Change one thing at a time where you want to learn what worked.

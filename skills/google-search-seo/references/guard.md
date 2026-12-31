@@ -1,6 +1,6 @@
 # Protect what already works
 
-**Handbook procedure.** Use it when a site is released regularly, before a relaunch, and as the last step of [make a whole site stronger](grow.md). A release can remove pages from Google without anyone noticing: a noindex from staging, a layout that drops the canonical, a renamed page without a redirect. Such a change looks harmless in a code review, and its effect can take weeks to show in Search.
+**Handbook procedure.** Use it when a site is released regularly, before a relaunch, and as the last step of [make a whole site stronger](grow.md). A release can remove pages from Google without anyone noticing: a noindex from staging, a layout that drops the canonical, a renamed page without a redirect, a price field that suddenly holds cents. Such a change looks harmless in a code review, and its effect can take weeks to show in Search.
 
 [seo_guard.py](../scripts/seo_guard.py), tested by [guard_cases.py](../scripts/guard_cases.py), works like a snapshot test. It writes down what Google can see on every page, and stops a build that changes this without anyone deciding it.
 
@@ -20,13 +20,13 @@ Exit code 0 means nothing blocking, 1 at least one blocking change, 2 not comple
 **GitHub Actions.** The repository is also an action. It writes the findings into the checks page and the job summary.
 
 ```yaml
-      - uses: Paul030508/google-search-seo@v9.3.0
+      - uses: Paul030508/google-search-seo@v10.0.0
         with:
           path: dist
           base-url: https://example.com/
 ```
 
-`lock`, `redirects` and `allow` are optional. In any other CI run the second command above.
+`lock`, `redirects` and `allow` are optional. With `facts` or `source` the action also stops [facts without a source](proof.md#in-pull-requests). In any other CI run the second command above.
 
 | Source of the site | Folder to check |
 |---|---|
@@ -56,9 +56,14 @@ For a preview with its own address pass that address as `--base-url`. Take both 
 | Last internal link to a page removed | New page without any link |
 | hreflang entries or rich result types missing | Title that no longer shares a word with an unchanged heading |
 | hreflang entry that names a missing page or another host | |
-| `undefined`, `[object Object]` or an unfilled placeholder in title, heading or description | |
+| `undefined`, `[object Object]` or an unfilled placeholder in title, heading or description | Numbers changed in a text whose words are the same |
+| Pages that now carry each other's titles | One main heading or one description for many pages that had their own |
+| A price that became zero or changed by a factor of 100 or 1,000 | The only price on a page is gone |
+| Structured data that states another price than the page | All images of a page are gone |
+| Image files that a page uses but the build no longer holds | |
+| Prices or images gone from most pages of a section at once | |
 
-New wording, new titles, new pages and moved pages with a working redirect pass.
+New wording, new titles, new pages, ordinary price changes and moved pages with a working redirect pass. The first line of the report counts pages whose prices changed, so a reviewer can compare that with the plan.
 
 It reads redirects from `_redirects` in the build, from immediate meta refresh, from the crawl and from files given with `--redirects`: `vercel.json`, `netlify.toml`, `_redirects` or a CSV with `from,to`. Rules in Nginx, Apache or a CDN are invisible to it. Export them as CSV, otherwise every moved page counts as lost.
 
@@ -68,10 +73,13 @@ It reads redirects from `_redirects` in the build, from immediate meta refresh, 
 2. Repair it in the template and build again.
 3. Was it intended? Save the lock again and commit it with the change. For a single exception use `--allow "PAGE_LOST:/old/*"`. Never save the lock just to turn the check green.
 4. Save the lock after every planned larger change. Pages added since the last save are not protected yet.
+5. Two branches changed the lock? Do not merge the lines by hand. Build the merged state and save it again.
 
 ## Limits
 
 - It compares. It does not judge whether the first state was good. For that use the [release check](local-audit.md) and the [review](grow.md).
-- It does not see wrong prices or other wrong facts, missing images, or missing paragraphs on fewer than five pages. A wrong value inside structured data passes, only a missing or empty field is noted. The [benchmark](https://github.com/Paul030508/google-search-seo/blob/main/docs/testing.md#seo-guard-on-real-documentation-sites) measures these gaps as well.
+- It notices prices that are impossible or contradict each other, not a wrong price that looks normal. €49 instead of €59 on page and markup passes. The report counts it and names old and new value only if the words around it stayed the same. Missing paragraphs on fewer than five pages pass as well. For the facts in new text use the [claim check](proof.md).
+- It checks whether image files exist in the build. Images from another host or behind an image service are not requested.
+- A wrong value inside structured data passes unless it is a price that the page contradicts. The [benchmark](https://github.com/Paul030508/google-search-seo/blob/main/docs/testing.md#seo-guard-on-real-documentation-sites) measures these gaps as well.
 - It reads files. Headers and redirects set by the server, CDN or firewall need a check after deployment: crawl a few pages, or use `inspect_urls`.
 - Google may take weeks to notice a mistake and weeks to notice the repair. A green check says nothing about rankings.

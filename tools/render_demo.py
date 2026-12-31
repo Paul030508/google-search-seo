@@ -1,8 +1,10 @@
-"""Write the guard's real output for all 16 combinations of four changes into docs/index.html. check_examples.py repeats this.
+"""Write real output into docs/index.html: the guard for all 16 combinations of four changes, and the proof page of examples/claims.
+check_examples.py repeats this.
 
     python3 tools/render_demo.py                write docs/index.html
 """
 import contextlib
+from html import escape
 import io
 from itertools import product
 import json
@@ -65,7 +67,11 @@ def draw():
     data = json.dumps(outputs(), ensure_ascii=False, indent=0).replace("<", "\\u003c")
     text = PAGE.read_text(encoding="utf-8")
     assert len(SLOT.findall(text)) == 1
-    return SLOT.sub(lambda m: m[1] + data + m[3], text)
+    text = SLOT.sub(lambda m: m[1] + data + m[3], text)
+    proof = escape((ROOT / "examples/claims/proof.html").read_text(encoding="utf-8"))
+    text, slots = re.subn(r'(<iframe id="proof" [^>]*srcdoc=")[^"]*', lambda m: m[1] + proof, text)
+    assert slots == 1
+    return text
 
 
 if __name__ == "__main__":
