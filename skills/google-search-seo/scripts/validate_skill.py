@@ -21,6 +21,7 @@ from connection_cases import run_connection_cases
 from claim_cases import run_claim_cases
 from claim_check import KINDS
 from growth_cases import run_cases
+from check_cases import run_check_cases
 from guard_cases import run_guard_cases
 from seo_guard import CHECKS
 from site_review import RULES
@@ -94,7 +95,8 @@ def main() -> int:
                  "references/connect.md", "scripts/search_console_server.py", "scripts/search_console.py",
                  "scripts/google_client.py", "scripts/measure_effect.py", "scripts/connection_cases.py",
                  "scripts/seo_guard.py", "scripts/log_review.py", "scripts/guard_cases.py", "references/scale.md", "references/guard.md",
-                 "scripts/claim_check.py", "scripts/claim_cases.py", "references/proof.md"):
+                 "scripts/claim_check.py", "scripts/claim_cases.py", "references/proof.md", "scripts/site_checks.py", "scripts/site_patterns.py", "scripts/site_read.py", "scripts/check_cases.py",
+                 "scripts/seo_report.py", "scripts/keyword_map.py", "scripts/link_profile.py"):
         if not (SKILL_ROOT / item).is_file():
             errors.append(f"Missing file: {item}")
     if errors:
@@ -897,7 +899,7 @@ def main() -> int:
     # The site review, the crawler and the opportunity finder have their own cases and the same rule.
     # The Search Console connection reports no finding codes, so only its cases count.
     before = sum(tally.values())
-    reviewed = run_cases(errors, tally)
+    reviewed = run_cases(errors, tally) | run_check_cases(errors, tally)
     run_connection_cases(errors, tally)
     guarded = run_guard_cases(errors, tally)
     claimed = run_claim_cases(errors, tally)

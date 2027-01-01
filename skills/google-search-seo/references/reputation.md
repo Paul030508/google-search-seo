@@ -18,7 +18,13 @@ So the goal is to be worth mentioning, not to place mentions.
 4. **Use existing relations.** Suppliers, associations, training partners, customers with a reference page, local clubs. Ask whether a link to the fitting page makes sense for **their** readers.
 5. **Publish one thing worth citing.** Something only this business can have: prices over the years, failure causes from 200 repairs, a measured comparison, a free calculator. One solid page beats a series.
 6. **Offer expertise.** Trade press, local paper, podcasts, forum answers under the real name. Write the pitch around their readers and one new fact.
-7. **Reclaim what is already there.** Pages that name the business without a link, links to old addresses that now answer 404. The Links report in Search Console shows part of it.
+7. **Reclaim what is already there.** Pages that name the business without a link, links to old addresses that now answer 404. The Links report in Search Console shows part of it. [link_profile.py](../scripts/link_profile.py) reads that export, or one from Bing Webmaster Tools, Ahrefs, Semrush or Majestic, and names every linked address that is missing, closed to Google or redirected to the home page:
+
+   ```sh
+   python3 scripts/link_profile.py links.csv --site /path/to/copy
+   ```
+
+   A 301 to the page that answers the same question brings such a link back. It is often the quickest gain in this whole stage.
 
 ## Deliver
 

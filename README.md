@@ -81,7 +81,7 @@ python3 ../google-search-seo/skills/google-search-seo/scripts/seo_guard.py dist 
 Commit `seo.lock.json` and add the action after your build step.
 
 ```yaml
-      - uses: Paul030508/google-search-seo@v10.0.0
+      - uses: Paul030508/google-search-seo@v10.1.0
         with:
           path: dist
           base-url: https://example.com/
@@ -127,6 +127,7 @@ It has been tested against an invented Google, [not yet with a real account](doc
 
 ## Limits
 
+- **No proven lead in a one-time audit.** In [two blind tests](docs/testing.md#compared-with-claude-alone-and-other-skills) Claude alone and two other SEO skills found about as many mistakes. What sets this skill apart is what stays afterwards: the guard, the claim check and the Search Console connection.
 - **No ranking promises.** Nobody has measured what this skill does to rankings, so nothing is claimed.
 - **Findings are leads.** Expect some wrong hints, more on unusual sites. [False positives](https://github.com/Paul030508/google-search-seo/issues/new?template=bug.yml) are the most useful reports.
 - **Delivered HTML only.** Content that appears after JavaScript runs is invisible to the tools.
@@ -137,8 +138,8 @@ It has been tested against an invented Google, [not yet with a real account](doc
 
 | What is checked | Result | Reproduce it |
 | --- | --- | --- |
-| Offline cases for the ten Python tools | 762 of 762 pass | `python3 tools/package.py` |
-| Finding codes triggered by a test | 185 of 185 | same command |
+| Offline cases for the fifteen Python tools | 905 of 905 pass | `python3 tools/package.py` |
+| Finding codes triggered by a test | 245 of 245 | same command |
 | Examples on this page, output and picture included | pass | `python3 tools/check_examples.py` |
 | Damaged files, 1,000 on every change | no crash | `python3 tools/fuzz.py` |
 | Claim check on real sites | [results](#nothing-invented) | `python3 tools/benchmark_claims.py` |
