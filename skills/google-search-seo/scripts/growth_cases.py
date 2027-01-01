@@ -10,6 +10,8 @@ import tempfile
 import threading
 import zipfile
 
+from site_crawl import ACTION
+
 SCRIPTS = Path(__file__).resolve().parent
 BASE = "https://example.com/"
 FILL = ("The visit covers oil filters belts and the pressure vessel while our technician explains every step and leaves "
@@ -180,7 +182,7 @@ def crawl_cases(tmp, check):
     check("site_crawl.py", "complete copy", done.returncode == 0 and log["complete"], done.stderr)
     check("site_crawl.py", "obeys robots.txt", "/private/x" not in handler.seen and log["skipped"]["robots"] > 0, handler.seen)
     check("site_crawl.py", "leaves actions, queries and files alone",
-          not {"/logout", "/list?sort=1", "/a.pdf"} & set(handler.seen), handler.seen)
+          ACTION.search("/remove-item/5") and ACTION.search("/my-account/login.php") and not ACTION.search("/mesh-planting-basket/") and not ACTION.search("/guides/remove-algae/") and not {"/logout", "/list?sort=1", "/a.pdf"} & set(handler.seen), handler.seen)
     check("site_crawl.py", "asks for each address once", len(handler.seen) == len(set(handler.seen)), handler.seen)
     check("site_crawl.py", "names itself without claiming to be Googlebot", all("google-search-seo-review" in a and "Googlebot" not in a for a in handler.agents), handler.agents[:1])
     check("site_crawl.py", "records redirects and errors", by_url["/old"].get("to") == url + "new/" and by_url["/broken"]["status"] == 404, by_url)

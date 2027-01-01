@@ -23,7 +23,7 @@ Observed by hand on 31 December 2026, a few public files and pages each. An obse
 
 Nobody reads 2,000 pages, and a sample misses the one page that is wrong. So let the tools read everything and spend your own reading where they point.
 
-1. **Copy all of it.** On the owner's test server: `site_crawl.py URL copy --allow-local --max-pages 5000`. On a public site at most 500 pages, or better the build. If the copy is partial, say so.
+1. **Copy all of it.** On the owner's test server: `site_crawl.py URL copy --allow-local --max-pages 5000 --public-url https://www.example.com/`. Without `--public-url` the sitemaps and canonicals of a test server point past the copy. Open the addresses that it lists as not opened by hand. On a public site at most 500 pages, or better the build. If the copy is partial, say so.
 2. **Run the review.** `python3 scripts/site_review.py copy --save review.json`. On a large site read these codes first. They come from [site_patterns.py](../scripts/site_patterns.py), which learns what nearly all pages of a template share and names the few that break it:
 
    | Code | Says |
@@ -38,7 +38,8 @@ Nobody reads 2,000 pages, and a sample misses the one page that is wrong. So let
 3. **Read one page of every template in full**, HTML and markup included. [site_read.py](../scripts/site_read.py) without options lists the templates.
 4. **Look for contradictions.** `site_read.py copy --facts` prints every promise with a figure once, with the number of pages that make it. Compare delivery, returns, warranty, address, phone and hours line by line. Follow each promise with `--find "warranty|guarantee"`.
 5. **Read what needs judgement.** `site_read.py copy --text "/guides/*"` prints only the text that belongs to each page, without the repeated frame. Read all guides, help pages and single pages. Ask of each: is a claim wrong, outdated or refuted by a product page? Do two pages answer one question? Does the title promise what the text lacks? Check product facts in guides with `--table "/shop/*/*"`, one line per product.
-6. **Report by cause.** One broken template is one finding with a number of pages, not 400 findings. Name what the copy did not contain.
+6. **Check strong claims against the data.** The most harmful mistakes are wrong statements about safety, electricity, doses, age or compatibility. `--find "\bsafe\b|harmless|no need|cannot|can't|never|always|every|all our|guaranteed"` shows them. Compare each with the specification on the same page, and on a category page with the products listed there. Work through the category texts with `--text "/shop/*/*"`, and compare news with the products or branches they name.
+7. **Report by cause.** One broken template is one finding with a number of pages, not 400 findings. Name what the copy did not contain.
 
 ## 1. Write one contract per template
 

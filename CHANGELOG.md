@@ -1,5 +1,17 @@
 # Changelog
 
+## 10.1.0
+
+Finds the one wrong page among thousands.
+
+- Site review: it now learns what nearly all pages of a template share and names the few that differ, such as one product whose text shows another price than its markup. It needs no rule about SEO for that. [Audit a large site](skills/google-search-seo/references/scale.md#audit-a-large-site)
+- Site review, more than 50 further checks, most of them for contradictions: canonicals that lead into redirects, missing pages that answer 200, markup against page, promises with two values, copied descriptions, two guides for one question, hidden text and links, paid links without a mark, passed dates, panels over the whole window.
+- Add `site_read.py`. It prints a large site without its repeated text: templates, tables, own text, every promise once, strong claims.
+- Add `seo_report.py` for a report to hand over, `keyword_map.py` to match search terms with pages, and `link_profile.py` for backlink exports.
+- `site_crawl.py`, repaired: products such as “planting basket” and guides such as “remove algae” were skipped because the address looked like a cart or a delete link. It also names what it did not open, and says when a test server needs `--public-url`.
+- The suite grew from 762 to 905 offline cases and from 185 to 245 finding codes.
+- Two blind comparisons with Claude alone and with two other SEO skills. This skill did not win either of them. [Results](docs/testing.md#compared-with-claude-alone-and-other-skills)
+
 ## 10.0.0
 
 Text written by an AI now has to prove its facts.

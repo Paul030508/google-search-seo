@@ -20,7 +20,7 @@ Exit code 0 means nothing blocking, 1 at least one blocking change, 2 not comple
 **GitHub Actions.** The repository is also an action. It writes the findings into the checks page and the job summary.
 
 ```yaml
-      - uses: Paul030508/google-search-seo@v10.0.0
+      - uses: Paul030508/google-search-seo@v10.1.0
         with:
           path: dist
           base-url: https://example.com/

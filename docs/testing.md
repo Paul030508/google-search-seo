@@ -10,13 +10,13 @@ python3 tools/check_docs.py
 
 ## Offline cases
 
-`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 900 offline cases there. That tests the files users download, not only the working copy.
+`package.py` builds the release ZIP, unpacks it into an empty folder and runs the 905 offline cases there. That tests the files users download, not only the working copy.
 
 | Tool | Cases | Examples of what they check |
 | --- | ---: | --- |
 | `seo_audit.py` | 176 | noindex and page goals, canonical, hreflang, robots.txt groups, sitemaps, JSON-LD fields, empty JavaScript pages, unsafe ZIP paths, size limits |
 | `site_review.py` | 86 | Vague titles, competing pages, swapped town names, click depth, missing facts, late images, prices that differ between card, page and markup, phone links that dial another number, link suggestions, before and after comparison, damaged copies, language versions, error pages |
-| `site_checks.py` | 110 | One page of thirty that breaks its template, sentences and cards with another figure, hidden and paid links, canonicals into redirects, soft 404, redirect chains, sitemap dates, blocked files, text written by scripts, markup against page, copied descriptions, contradicting facts, each with a harmless twin where a false alarm is likely |
+| `site_checks.py` | 115 | One page of thirty that breaks its template, sentences and cards with another figure, hidden and paid links, canonicals into redirects, soft 404, redirect chains, sitemap dates, blocked files, text written by scripts, markup against page, copied descriptions, contradicting facts, each with a harmless twin where a false alarm is likely |
 | `site_read.py` | 8 | Templates, tables, own text without the repeated frame, promises with figures, search, limits |
 | `keyword_map.py` | 12 | Keyword Planner files in UTF-16, ranges and thousands in two notations, topics, matching pages, no formulas in the output |
 | `seo_report.py` | 5 | Escaped content, notes for unknown findings, no overwriting, Markdown |
@@ -30,7 +30,7 @@ python3 tools/check_docs.py
 | `gsc_compare.py` | 46 | English, German and French headers, conflicting filters, missing rows, duplicate columns, damaged ZIPs |
 | `check_updates.py` | 16 | Feed dates, gaps in the history, unknown entries, damaged feeds |
 
-The auditor, the site review, the guard and the claim check can report 242 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
+The auditor, the site review, the guard and the claim check can report 245 finding codes, and the suite fails if any of them is never triggered. Many cases come in pairs, one with the defect and one that must stay clean, because a false alarm costs as much trust as a missed problem.
 
 The same run checks the skill itself: every local link, whether every guide is reachable from `SKILL.md`, the templates, and whether cited line numbers exist in the archived Google documents.
 
@@ -58,6 +58,21 @@ All 114 cases talk to a stand-in for Google that runs on the same computer. Beyo
 | Simulated rise of 30%, 100 clicks a week | Found in 85% of 1,500 runs |
 
 **Not tested:** a real Google account from sign-in to report, a real change in Search Console, speed tests with the sign-in, and how the approval question looks in each Claude app. [Reports are welcome](https://github.com/Paul030508/google-search-seo/issues/new?template=bug.yml), without credentials or private data.
+
+## Compared with Claude alone and other skills
+
+Does the skill help Claude to find more? Two invented shops were built for this in December 2026 and January 2027, each with 40 planted mistakes and traps that only look wrong. A separate agent built them and kept the answer key, and the rules of this skill were frozen before each test. Four runs had the same model and the same task. A further agent graded the reports without knowing who wrote them.
+
+| Run | Shop with 209 pages | Shop with 1,984 pages | Traps called a mistake, both shops |
+| --- | ---: | ---: | ---: |
+| Claude without a skill | 39 of 40 | 34 of 40 | 0 |
+| Claude with this skill | 38.5 of 40 | 35.5 of 40 | 0 |
+| Claude with SEO skill A | 38 of 40 | 36 of 40 | 1 |
+| Claude with SEO skill B | 36 of 40 | 37 of 40 | 1 |
+
+**How to read this.** No winner. Each run happened once, so a difference of one or two points can be chance. Claude writes its own checking scripts and finds most mistakes without help. The comparison covers a one-time audit. It says nothing about the guard, the claim check or the Search Console connection, which were not part of it.
+
+After the second test, what this skill had missed was added: fixed phone views, panels over the whole window, and a search for strong claims such as “safe”. Both shops are used up by that. They cannot prove an improvement any more.
 
 ## SEO guard on real documentation sites
 

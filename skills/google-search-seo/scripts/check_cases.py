@@ -220,6 +220,14 @@ def cases():
     casino = '<div style="position:absolute;left:-9999px"><div>x</div><a href="https://casino.example/">Slots</a></div>'
     yield "hidden link to a casino", {"oil/": page("Oil", casino + FACT)}, {}, {"HIDDEN_LINK": "oil/"}, None
     yield "visible link after a hidden box", {"oil/": page("Oil", '<div style="display:none"><div>x</div></div><a href="https://maker.example/">Maker</a>' + FACT)}, {}, {}, {"HIDDEN_LINK"}
+    for width, wrong in (("1100", True), ("device-width", False)):
+        yield f"viewport {width}", {"fish/": page("Koi").replace("width=device-width", f"width={width}")}, {}, {"VIEWPORT_FIXED": "fish/"} if wrong else {}, None if wrong else {"VIEWPORT_FIXED"}
+    buried, panel = "<p>" + "pond net cheap pond net buy " * 4 + "</p>", '<form action="/news/"><p>Ten per cent off your first order with our letter</p><input name="mail"></form>'
+    for name, style, block, code in (("keywords off the screen", ".more{position:absolute;left:-9999px}", f'<div class="more">{buried}</div>', "HIDDEN_TEXT"),
+                                     ("newsletter over the whole window", ".win{position:fixed;inset:0;z-index:9}", f'<div class="win">{panel}</div>', "COVERING_PANEL")):
+        yield name, {"oil/": page("Oil", block + FACT, f"<style>{style}</style>")}, {}, {code: "oil/"}, None
+    yield "help for screen readers and a closed window", {"oil/": page("Oil", f'<div class="sr-only">{buried}</div><div class="win">{panel}</div>' + FACT,
+                                                                       "<style>.sr-only{position:absolute;left:-9999px}.win{position:fixed;inset:0;display:none}</style>")}, {}, {}, {"HIDDEN_TEXT", "COVERING_PANEL"}
     for rel, wrong in (("", True), (' rel="sponsored"', False)):
         yield f"paid article, link{rel}", {"visit/": page("A visit", f'<p>This is a paid partnership with Acme. In paid partnership with <a href="https://acme.example/"{rel}>Acme</a>.</p>')}, {}, {"PAID_LINK": "visit/"} if wrong else {}, None if wrong else {"PAID_LINK"}
     for years, wrong in (("2024", True), ("2027", False)):

@@ -1,6 +1,6 @@
 {
   "name": "google-search-seo",
-  "version": "10.0.0",
+  "version": "10.1.0",
   "description": "Strengthen a whole website for Google Search: find what holds it back, fix it in order and prove the change. Stops releases that would remove pages from Google. Connects Search Console.",
   "author": {
     "name": "Paul Gottschalk",

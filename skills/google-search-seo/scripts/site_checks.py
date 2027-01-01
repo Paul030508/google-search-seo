@@ -68,11 +68,32 @@ LANGUAGES = {code: set(text.split()) for code, text in dict(
     id="yang dan di untuk dengan dari ini kami anda adalah pada tidak itu ke atau dalam juga setiap akan kopi").items()}
 
 
+OFFSCREEN = re.compile(r"(?:left|top|text-indent|margin-left)\s*:\s*-\d{3,}|font-size\s*:\s*0(?![.\d])", re.I)
+READER_ONLY = re.compile(r"sr-only|visually-?hidden|screen-?reader|skip|a11y|assistive", re.I)
+
+
+def style_classes(sheets):
+    """Classes that push text out of sight, and classes that cover the whole window. Only rules for one plain class."""
+    buried, cover = set(), set()
+    for text in sheets:
+        text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
+        for names, body in re.findall(r"([^{}]{1,300})\{([^{}]{1,2000})\}", text):
+            plain_names = [n.strip()[1:] for n in names.split(",") if re.fullmatch(r"\s*\.[\w-]+\s*", n)]
+            if OFFSCREEN.search(body):
+                buried.update(n for n in plain_names if not READER_ONLY.search(n))
+            if re.search(r"position\s*:\s*fixed", body) and not re.search(r"display\s*:\s*none|visibility\s*:\s*hidden|opacity\s*:\s*0(?![.\d])|pointer-events\s*:\s*none|translate|z-index\s*:\s*-", body) and (
+                    re.search(r"inset\s*:\s*0", body) or all(re.search(rf"(?<![\w-]){side}\s*:\s*0", body) for side in ("top", "left"))
+                    and (re.search(r"(?<![\w-])(?:height\s*:\s*100(?:%|vh)|bottom\s*:\s*0)", body) and re.search(r"(?<![\w-])(?:width\s*:\s*100(?:%|vw)|right\s*:\s*0)", body))):
+                cover.update(plain_names)
+    return buried, cover
+
+
 class Extra(HTMLParser):
     """What the text parser leaves out: files, click targets, empty containers and page metadata."""
 
-    def __init__(self):
+    def __init__(self, buried=frozenset(), cover=frozenset()):
         super().__init__(convert_charrefs=True)
+        self.by_style, self.viewport, self.marks, self.sunk, self.panels = (buried, cover), "", [], [], []
         self.files, self.clicks, self.scripts, self.social = [], [], [], {}
         self.waiting, self.empty, self.spare_images, self.times = [], set(), 0, []
         self.raw, self.quiet = None, 0
@@ -86,6 +107,17 @@ class Extra(HTMLParser):
             self.classes.add(f"<{tag}{'.' + first if first and not re.search(r'[0-9]', first) else ''}>")
         if tag == "body":
             self.body_class = first
+        if tag == "meta" and a.get("name", "").lower() == "viewport":
+            self.viewport = a.get("content", "")
+        if tag not in VOID_TAGS:
+            names = set(a.get("class", "").split())
+            kind = "buried" if names & self.by_style[0] or OFFSCREEN.search(a.get("style", "")) and not READER_ONLY.search(" ".join(names)) else "cover" if names & self.by_style[1] and "hidden" not in a else None
+            if kind:
+                self.marks.append([tag, 0, kind, 0, " ".join(sorted(names))[:60], False, a.get("aria-hidden") == "true"])
+            elif self.marks and self.marks[-1][0] == tag:
+                self.marks[-1][1] += 1
+        if self.marks and tag in {"form", "input"}:
+            self.marks[-1][5] = True
         if site_patterns.HIDDEN.search(a.get("style", "")):
             self.hidden.add(f"<{tag}> {a['style'][:60]}")
             if tag not in VOID_TAGS:
@@ -127,6 +159,14 @@ class Extra(HTMLParser):
             self.raw = None
         if tag == "noscript":
             self.quiet = max(0, self.quiet - 1)
+        if self.marks and self.marks[-1][0] == tag:
+            self.marks[-1][1] -= 1
+            if self.marks[-1][1] < 0:
+                _, _, kind, count, name, form, silent = self.marks.pop()
+                if kind == "buried" and count >= 15:
+                    self.sunk.append((name or "inline style", count))
+                elif kind == "cover" and not silent and (form or count >= 8):
+                    self.panels.append((name, count))
         if self.unseen and self.unseen[-1][0] == tag:
             self.unseen[-1][1] -= 1
             if self.unseen[-1][1] < 0:
@@ -145,6 +185,8 @@ class Extra(HTMLParser):
         elif data.strip() and not (self.waiting and self.waiting[-1][0] in {"script", "style"}):
             for item in self.waiting:
                 item[2] = False
+            if self.marks:
+                self.marks[-1][3] += len(data.split())
 
 
 def nodes(blocks):
@@ -243,9 +285,17 @@ class Site:
                         self.sitemap.add(address)
                         if changed:
                             self.dates[address] = changed
+        folder = root.parent / "css" if facts["kind"] == "crawl" else root
+        sheets = [p for p in sorted(folder.rglob("*.css"))[:60] if p.is_file() and not p.is_symlink() and p.stat().st_size < 1_000_000] if folder.is_dir() else []
+        looks = style_classes(p.read_text(encoding="utf-8", errors="replace") for p in sheets)
+        inline = {}
         for url, page in pages.items():
-            page["extra"] = extra = Extra()
-            extra.feed(page["path"].read_text(encoding="utf-8-sig", errors="replace"))
+            text = page["path"].read_text(encoding="utf-8-sig", errors="replace")
+            own = "".join(re.findall(r"<style\b[^>]*>(.*?)</style", text, re.S | re.I))
+            if own not in inline:
+                inline[own] = tuple(a | b for a, b in zip(looks, style_classes([own])))
+            page["extra"] = extra = Extra(*inline[own])
+            extra.feed(text)
             page["whole"] = " ".join(b["text"] for b in page["parser"].blocks)
             page["markup"] = list(nodes(page["parser"].jsonld))
 
@@ -434,6 +484,13 @@ def check_honesty(site, note):
     """Links nobody sees, paid links without a mark, dates that have passed, prices only a picture shows."""
     for url in site.public:
         page = site.pages[url]
+        width = re.search(r"width\s*=\s*(\d+)", page["extra"].viewport)
+        if width and int(width[1]) > 480:
+            note("VIEWPORT_FIXED", url, f"viewport “{page['extra'].viewport[:60]}” shrinks the page on a phone")
+        if page["extra"].sunk:
+            note("HIDDEN_TEXT", url, f"{page['extra'].sunk[0][1]} words in “{page['extra'].sunk[0][0]}” stand outside the visible page")
+        if page["extra"].panels:
+            note("COVERING_PANEL", url, f"“{page['extra'].panels[0][0]}” covers the whole window in the delivered page")
         hidden = [h for h in page["extra"].outside if urlsplit(h).netloc and urlsplit(h).netloc != site.host]
         if hidden:
             note("HIDDEN_LINK", url, f"{len(hidden)} link{'s' if len(hidden) != 1 else ''} to {urlsplit(hidden[0]).netloc} in a part that visitors cannot see")

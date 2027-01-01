@@ -162,6 +162,9 @@ RULES = {
     "SITEMAP_HOST": (1, "Google", "List the addresses of the host that the pages really use.", "Each sitemap entry answers 200 without a redirect and equals the canonical."),
     "SITEMAP_UNWANTED": (1, "Google", "Decide whether the page should be found. Then correct either the sitemap or the page.", "The sitemap lists only pages that may be indexed."),
     "CONTENT_BLOCKED": (1, "Google", "Deliver the content in the HTML, or allow the file in robots.txt.", "URL Inspection shows the content in the rendered HTML."),
+    "VIEWPORT_FIXED": (5, "Google", "Use width=device-width, initial-scale=1.", "The page fits a phone without zooming."),
+    "COVERING_PANEL": (5, "Google", "Open the page in a browser. If the panel appears by itself, replace it with a small banner. Legal notices such as an age check may stay.", "The content is visible at once after a click in Search."),
+    "HIDDEN_TEXT": (4, "Google", "Show the text or delete it. Hidden keywords break the spam policies.", "No text for search engines only."),
     "HIDDEN_LINK": (4, "Google", "Check the site for a break-in. Remove links that visitors cannot see.", "No link to another site stands in an invisible part."),
     "PAID_LINK": (4, "Google", "Mark a paid link with rel=sponsored.", "Each paid link carries rel=sponsored or nofollow."),
     "DATES_PASSED": (4, "Practice", "Add the next dates, or say that none are planned.", "At least one date lies ahead."),
@@ -172,7 +175,7 @@ RULES = {
 }
 STAGES = {1: "Access", 2: "Clear topic", 3: "Internal links", 4: "Useful content", 5: "Speed and files", 6: "Trust and appearance"}
 # What keeps a page out of Google or misleads a buyer comes first, whatever its stage. Everything not named here is “medium”.
-URGENT = {"HIDDEN_LINK", "CONTENT_BLOCKED", "SITEMAP_HOST", "TEXT_IN_IMAGE", "CARD_DIFFERS", "SENTENCE_DIFFERS", "TEMPLATE_RULE", "HTTP_NOINDEX", "NOINDEX_PRESENT", "ROBOTS_ROOT_BLOCKED", "SNIPPET_BLOCKED", "CANONICAL_TARGET", "CANONICAL_OTHER_ORIGIN", "SOFT_404", "MISSING_PAGE_200", "ROBOTS_EXPIRED",
+URGENT = {"HIDDEN_LINK", "HIDDEN_TEXT", "VIEWPORT_FIXED", "CONTENT_BLOCKED", "SITEMAP_HOST", "TEXT_IN_IMAGE", "CARD_DIFFERS", "SENTENCE_DIFFERS", "TEMPLATE_RULE", "HTTP_NOINDEX", "NOINDEX_PRESENT", "ROBOTS_ROOT_BLOCKED", "SNIPPET_BLOCKED", "CANONICAL_TARGET", "CANONICAL_OTHER_ORIGIN", "SOFT_404", "MISSING_PAGE_200", "ROBOTS_EXPIRED",
           "ROBOTS_ASSETS", "ROBOTS_PAGE", "CONTENT_BY_SCRIPT", "EMPTY_INITIAL_HTML", "BROKEN_LINK", "PAGE_ERROR", "PRICE_NOT_VISIBLE", "MARKUP_CONFLICT", "INVALID_JSONLD", "STAGING_ADDRESS",
           "PAGE_NOFOLLOW", "CANONICAL_NOINDEX", "FACT_CONFLICT", "CLICK_ONLY", "NO_LINK_PATH", "SITEMAP_NOINDEX", "SITEMAP_ROBOTS", "HREFLANG_TARGET", "PLACEHOLDER_TEXT"}
 SMALL = {"SCHEMA_CANDIDATE", "MISSING_DESCRIPTION", "TITLE_CUT", "NO_AUTHOR", "NOT_COMPRESSED", "IMAGE_NO_SIZE", "NO_CONTEXT_LINK", "NO_NEXT_STEP", "NO_FACTS", "SLOW_START", "EMPTY_PROMISES", "WEAK_ANCHOR", "DEEP_PAGE",

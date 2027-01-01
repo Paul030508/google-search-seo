@@ -4,7 +4,7 @@ description: 'Audits, fixes and strengthens whole websites or single pages for o
 compatibility: 'Claude.ai with code execution or Claude Code. Offline scripts use Python 3.9+ standard library. Optional local preview needs Node.js, Playwright and Chromium. Online checks and the Search Console connection require permitted network access.'
 license: 'PolyForm Shield 1.0.0 with additional permissions, see LICENSE.txt. Archived Google documentation is CC BY 4.0, see references/attribution.md.'
 metadata:
-  version: "10.0.0"
+  version: "10.1.0"
   author: "Paul Gottschalk"
 ---
 

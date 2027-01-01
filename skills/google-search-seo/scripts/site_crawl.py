@@ -33,8 +33,10 @@ AGENT = "google-search-seo-review"
 MAX_BYTES = 8 * 1024 * 1024
 KEEP_HEADERS = ("content-type", "content-encoding", "cache-control", "x-robots-tag", "link", "last-modified")
 # A GET can still change something on a badly built site. Never follow addresses that look like an action.
-ACTION = re.compile(r"(?:^|[/_-])(?:log-?out|sign-?out|abmelden|delete|remove|unsubscribe|add-to-cart|cart|"
-                    r"basket|warenkorb|checkout|kasse|wp-admin|wp-login|login|signin|register)(?:[/._-]|$)", re.I)
+# Whole path segments only, so a planting basket or a guide on how to remove algae is still a page.
+ACTION = re.compile(r"(?:^|/)(?:(?:my|user|account|shop|customer)[_-])?(?:log-?out|sign-?out|abmelden|delete|remove|unsubscribe|add-to-(?:cart|basket)|cart|"
+                    r"basket|warenkorb|checkout|kasse|wp-admin|wp-login|login|log-in|signin|sign-in|register)"
+                    r"(?:[_-](?:item|items|all|product|account|user|entry|post|from-cart|from-basket|\d+))?(?:[./]|$)", re.I)
 # A bot check often answers 200. Its text must never be reviewed as if it were the page.
 CHALLENGE = re.compile(r"<title>\s*(?:client challenge|just a moment|attention required|access denied|are you a robot|"
                        r"checking your browser|security check|verify(?:ing)? you are human|bot verification)", re.I)
@@ -345,7 +347,7 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
         seen.add(root)
     waiting = deque(url for url in dict.fromkeys(in_sitemap) if urlsplit(url).netloc == home.netloc)
     used, stopped, failures, skipped = set(), None, 0, dict(robots=0, query=0, action=0)
-    mentioned, needed, blocked = deque(), {}, {}
+    mentioned, needed, blocked, left_alone = deque(), {}, {}, {}
 
     def wanted(url):
         parts = urlsplit(url)
@@ -356,6 +358,8 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
             return False
         if ACTION.search(parts.path):
             skipped["action"] += 1
+            if len(left_alone) < 50:
+                left_alone[url] = True
             return False
         if not allowed(url):
             skipped["robots"] += 1
@@ -466,8 +470,9 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
         if not allowed(url) or ACTION.search(urlsplit(url).path):
             continue
         try:
+            whole = allow_local and not delay or re.search(r"\.css$", urlsplit(url).path, re.I)
             status, headers, body, _ = fetch(opener, url, timeout) if allow_local and not delay else (
-                time.sleep(delay), fetch(opener, url, timeout, "HEAD"))[1]
+                time.sleep(delay), fetch(opener, url, timeout, *(() if whole else ("HEAD",))))[1]
         except (OSError, URLError, ValueError, zlib.error, http.client.HTTPException) as error:
             problems.append(dict(url=url, problem=str(error)[:200]))
             continue
@@ -475,6 +480,9 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
             if status == 429:
                 break
             continue  # The server refuses this kind of request. That says nothing about the file.
+        if status == 200 and "css" in headers.get("content-type", "") and 0 < len(body) < 1_000_000:
+            (out / "css").mkdir(exist_ok=True)
+            (out / "css" / f"{hashlib.sha256(url.encode()).hexdigest()[:16]}.css").write_bytes(body)
         size = headers.get("content-length", "")
         files.append(dict(url=url, status=status, bytes=len(body) or (int(size) if size.isdigit() else None),
                           type=headers.get("content-type", "")[:80]))
@@ -483,14 +491,14 @@ def crawl(start, out, max_pages, delay, timeout, with_queries, allow_local, publ
     result = dict(start=start, base_url=root, home=current, checked=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                   agent=AGENT, delay_seconds=delay, complete=not unfinished and not stopped,
                   known_but_not_fetched=unfinished, stopped=stopped, robots=robots, start_redirects=chain,
-                  skipped=skipped, sitemap_urls=in_sitemap, sitemap_dates=changed, blocked=list(blocked), missing_page_status=missing,
+                  skipped=skipped, sitemap_urls=in_sitemap, sitemap_dates=changed, blocked=list(blocked), not_opened=list(left_alone), missing_page_status=missing,
                   sitemaps_not_read=len(set(todo) - seen_maps),
                   pages=pages, files=files, files_not_checked=max(0, len(needed) - len(files)), problems=problems)
     if public_root:
         def far(url):
             return swap_origin(url, root, public_root)
         result.update(server=root, base_url=public_root, home=far(current), sitemap_urls=[far(u) for u in in_sitemap],
-                      sitemap_dates={far(u): d for u, d in changed.items()}, blocked=[far(u) for u in blocked])
+                      sitemap_dates={far(u): d for u, d in changed.items()}, blocked=[far(u) for u in blocked], not_opened=[far(u) for u in left_alone])
         for entry in pages + chain + problems + files:
             entry.update({key: far(entry[key]) for key in ("url", "to") if key in entry})
     (out / "crawl.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -542,6 +550,13 @@ def main():
           f"Responses by status: {statuses}")
     if not result["complete"]:
         print(f"Partial copy: {result['known_but_not_fetched']} known addresses not fetched. {result['stopped'] or ''}".strip())
+    if result["not_opened"]:
+        print(f"Not opened because the address looks like an action, check by hand: {', '.join(result['not_opened'][:12])}")
+    home = args.out / next((p["file"] for p in result["pages"] if "file" in p), "")
+    named = re.search(r"""<link\b[^>]*rel=["']?canonical["']?[^>]*href=["'](https?://[^/"']+)""", home.read_text(encoding="utf-8", errors="replace"), re.I) if home.is_file() else None
+    if own and not args.public_url and named and urlsplit(named[1]).netloc != urlsplit(args.url).netloc:
+        print(f"The pages name {named[1]}/ as their address. Sitemaps, canonicals and links point there, so this copy misses them. "
+              f"Repeat with --public-url {named[1]}/")
     print(f"Next: python3 scripts/site_review.py {args.out}")
     return 0
 
